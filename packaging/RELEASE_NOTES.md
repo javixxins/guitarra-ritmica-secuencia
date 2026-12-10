@@ -6,6 +6,8 @@
 | **Mac con Apple Silicon** (M1, M2, M3, M4…) | `GuitarraRitmicaSecuencia-…-Mac-AppleSilicon.dmg` |
 | **Mac con Intel** | `GuitarraRitmicaSecuencia-…-Mac-Intel.dmg` |
 
+📘 **Manual**: `Manual de Guitarra Ritmica Secuencia.pdf` (tutorial completo con capturas).
+
 **Primera apertura**
 - **Windows**: si aparece «Windows protegió su PC», pulsa *Más información → Ejecutar de todas formas* (la app no está firmada).
 - **Mac**: arrastra la app a *Aplicaciones*. La primera vez haz *clic derecho → Abrir → Abrir*; si no aparece, ve a

@@ -23,6 +23,9 @@ La app arranca un pequeño servidor local (puertos 8960‑8969) y se abre en el 
 Tus análisis y ajustes se guardan en `%APPDATA%\Guitarra Ritmica Secuencia` (Windows) o
 `~/Library/Application Support/Guitarra Ritmica Secuencia` (Mac).
 
+## Manual
+📘 **[Manual de instrucciones y tutorial (PDF)](docs/Manual%20de%20Guitarra%20Ritmica%20Secuencia.pdf)**: instalación, primeros pasos, la guitarra, modo automático y manual, acordes, secuenciador, grabación, bucles, exportación, atajos y problemas frecuentes. También está en la página de descargas.
+
 ## Cómo se usa
 1. **⤒ Cargar** (o arrastra el archivo). El análisis tarda de unos segundos a un par de minutos.
 2. **Automático**: la guitarra clona el original, con los acordes cambiando al mismo tempo.
