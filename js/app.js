@@ -16,7 +16,7 @@ const S = {
   capo: 0, capoMode: "auto", mode: "auto", touch: "hover", recMode: "replace",
   playing: false, pos: 0, songStart: 0, nextSched: 0, recording: false, recStart: 0,
   loop: false, sel: null, undo: [], folder: "", vol: { g: 1, o: 0.8, m: 0.9, p: 1 }, mute: { g: false, o: false, p: false }, solo: { g: false, o: false, p: false },
-  punteo: null, pHits: [], sugF: null, part: localStorage.getItem("grs:part") || "ambas", pQuiet: true,
+  punteo: null, punteoRaw: null, pHits: [], sugF: null, sugAll: [], del: { sug: new Set(), p: new Set() }, hover: null, part: localStorage.getItem("grs:part") || "ambas", pQuiet: true,
   tlStart: 0, pps: 90, peaks: null, origBuffer: null, video: false, room: 0.12,
 };
 let ctx, inst, chain, src = null, visQ = [];
@@ -152,7 +152,12 @@ function playPHit(h, songStart) {
 
 // ---------------------------------------------------------------- punteo
 function setPunteo(p) {
-  S.punteo = p && !p.error ? p : null;
+  S.punteoRaw = p && !p.error ? p : null;
+  if (S.punteoRaw) {
+    const notes = S.punteoRaw.notes.filter(n => !S.del.p.has(nKey(n)));
+    const regions = S.punteoRaw.regions.map(r => ({ ...r, notes: notes.filter(n => n.start >= r.start - 0.03 && n.start < r.end).length })).filter(r => r.notes > 0);
+    S.punteo = { ...S.punteoRaw, notes, regions };
+  } else S.punteo = null;
   S.pHits = S.punteo ? fingerLine(S.punteo.notes) : [];
   S.pRange = S.pHits.length ? [Math.min(...S.pHits.map(h => h.pitch)), Math.max(...S.pHits.map(h => h.pitch))] : [40, 88];
   S.sugF = S.punteo && S.punteo.regions.length ? S.sug.filter(e => !inPunteo(e.t)) : null;
@@ -277,8 +282,21 @@ document.addEventListener("keydown", ev => {
 });
 
 // ---------------------------------------------------------------- grabación
-function pushUndo() { S.undo.push(JSON.stringify(S.rec)); if (S.undo.length > 40) S.undo.shift(); }
-function doUndo() { if (!S.undo.length) return toast("Nada que deshacer"); S.rec = JSON.parse(S.undo.pop()); saveLocal(); toast("Deshecho"); }
+function pushUndo() { S.undo.push(JSON.stringify({ rec: S.rec, dS: [...S.del.sug], dP: [...S.del.p] })); if (S.undo.length > 60) S.undo.shift(); }
+function doUndo() {
+  if (!S.undo.length) return toast("Nada que deshacer");
+  const st = JSON.parse(S.undo.pop());
+  if (Array.isArray(st)) S.rec = st;
+  else { S.rec = st.rec; S.del = { sug: new Set(st.dS), p: new Set(st.dP) }; applyDeletions(); }
+  saveLocal(); toast("Deshecho");
+}
+// ---- marcas borradas a mano (golpes del ritmo sugerido y notas del punteo): se guardan con la canción
+const sKey = e => e.t.toFixed(3) + e.kind;
+const nKey = n => n.start.toFixed(3) + ":" + n.pitch;
+function applyDeletions() {
+  S.sug = S.sugAll.filter(e => !S.del.sug.has(sKey(e)));
+  if (S.punteoRaw) setPunteo(S.punteoRaw); else S.sugF = null;
+}
 function toggleRec() {
   if (!S.data) return;
   if (S.recording) { stopRecording(); return; }
@@ -438,13 +456,16 @@ function saveLocal() {
   clearTimeout(saveLocal._t);
   saveLocal._t = setTimeout(() => {
     const segEdits = S.segs.map(s => [s.label, s.verified, s.voicing ? s.voicing.frets : null]);
-    try { localStorage.setItem("grs:" + S.id, JSON.stringify({ rec: S.rec, segEdits, capo: S.capo, capoMode: S.capoMode })); } catch (e) {}
+    try { localStorage.setItem("grs:" + S.id, JSON.stringify({ rec: S.rec, segEdits, capo: S.capo, capoMode: S.capoMode, dS: [...S.del.sug], dP: [...S.del.p] })); } catch (e) {}
   }, 300);
 }
 function loadLocal() {
+  S.sugAll = S.sug; S.del = { sug: new Set(), p: new Set() }; S.punteoRaw = null; S.hover = null;
   try {
     const st = JSON.parse(localStorage.getItem("grs:" + S.id) || "null");
     if (!st) return;
+    S.del = { sug: new Set(st.dS || []), p: new Set(st.dP || []) };
+    S.sug = S.sugAll.filter(e => !S.del.sug.has(sKey(e)));
     S.rec = st.rec || [];
     S.capoMode = st.capoMode || "auto";
     if (st.segEdits && st.segEdits.length === S.segs.length) {
@@ -584,6 +605,10 @@ function renderSequence() {
 // ---------------------------------------------------------------- línea de tiempo
 const tl = $("timeline"), tctx = tl.getContext("2d");
 const LANES = { ruler: [0, 18], chords: [18, 70], sug: [70, 118], rec: [118, 166], punteo: [166, 216], wave: [216, 278] };
+function pY(p) {
+  const [a, b] = LANES.punteo, lo = S.pRange[0] - 1, span = Math.max(8, S.pRange[1] - S.pRange[0] + 2);
+  return b - 5 - (p - lo) / span * (b - a - 10);
+}
 const KCOL = { D: "#ffbe5a", U: "#7cd3ff", R: "#ff7a55", X: "#cfcfcf", P: "#c5e88a", N: "#9fe0ff", G: "#ffe39a" };
 function tlSize() { const r = tl.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1); if (tl.width !== Math.round(r.width * dpr)) { tl.width = Math.round(r.width * dpr); tl.height = Math.round(r.height * dpr); } return { w: r.width, h: r.height, dpr }; }
 function drawGlyph(c, kind, x, yc, acc, alpha = 1) {
@@ -657,8 +682,7 @@ function drawTimeline() {
       c.fillStyle = on ? "rgba(127,196,106,0.13)" : "rgba(127,196,106,0.05)"; c.fillRect(X(r.start), a + 2, X(r.end) - X(r.start), b - a - 4);
       c.fillStyle = "rgba(127,196,106,0.6)"; c.fillRect(X(r.start), a + 2, 1.5, b - a - 4);
     }
-    const ph = S.pHits, lo = S.pRange[0] - 1, span = Math.max(8, S.pRange[1] - S.pRange[0] + 2);
-    const py = p => b - 5 - (p - lo) / span * (b - a - 10);
+    const ph = S.pHits, py = pY;
     for (let i = lowerBound(ph, T0 - 4); i < ph.length && ph[i].t <= T1; i++) {
       const hh = ph[i]; if (hh.t + hh.dur < T0) continue;
       c.fillStyle = `rgba(${on ? "170,235,140" : "120,140,110"},${0.35 + 0.65 * hh.vel})`;
@@ -677,14 +701,100 @@ function drawTimeline() {
   }
   c.font = "11px system-ui"; c.fillStyle = "rgba(255,235,210,0.45)";
   for (const [k, n] of Object.entries(laneNames)) c.fillText(n, w - c.measureText(n).width - 8, LANES[k][1] - 6);
+  // marca bajo el ratón (clic derecho para eliminarla)
+  if (S.hover) {
+    const hv = S.hover, x = X(hv.t);
+    c.save(); c.strokeStyle = "#ff6b5a"; c.lineWidth = 1.5; c.setLineDash([3, 2]);
+    if (hv.lane === "punteo") c.strokeRect(x - 3, pY(hv.item.pitch) - 5, Math.max(8, hv.item.dur * S.pps) + 6, 10);
+    else { const [a, b] = LANES[hv.lane]; c.strokeRect(x - 9, a + 4, 18, b - a - 8); }
+    c.restore();
+  }
   // selección y cursor
   if (S.sel) { c.fillStyle = S.loop ? "rgba(232,163,61,0.22)" : "rgba(232,163,61,0.13)"; c.fillRect(X(S.sel.a), 18, X(S.sel.b) - X(S.sel.a), h); c.fillStyle = "#e8a33d"; c.fillRect(X(S.sel.a), 18, 1.5, h); c.fillRect(X(S.sel.b), 18, 1.5, h); }
   if (S.recording) { c.fillStyle = "rgba(200,67,43,0.15)"; c.fillRect(X(S.recStart), LANES.rec[0], X(t) - X(S.recStart), LANES.rec[1] - LANES.rec[0]); }
   c.fillStyle = "#ff5a3c"; c.fillRect(X(t) - 1, 0, 2, h);
 }
 let tlDrag = null;
-tl.addEventListener("pointerdown", e => {
+// ---------------------------------------------------------------- borrar marcas de la línea de tiempo
+const KNAME = { D: "golpe abajo", U: "golpe arriba", R: "rasgueado", X: "apagado", P: "pulgar", N: "punteo", G: "golpe" };
+function hitTest(x, y) {
+  const t = S.tlStart + x / S.pps, tol = 7 / S.pps;
+  const lane = ["sug", "rec", "punteo"].find(k => y >= LANES[k][0] && y < LANES[k][1]);
+  if (!lane) return null;
+  if (lane === "punteo") {
+    let best = null;
+    for (let i = Math.max(0, lowerBound(S.pHits, t - 4)); i < S.pHits.length && S.pHits[i].t <= t + tol; i++) {
+      const h = S.pHits[i], dy = Math.abs(pY(h.pitch) - y);
+      if (dy > 7 || t < h.t - tol || t > h.t + Math.max(h.dur, tol)) continue;
+      const d = dy + Math.abs(t - h.t) * S.pps * 0.3;
+      if (!best || d < best.d) best = { d, lane, t: h.t, item: h };
+    }
+    return best;
+  }
+  const evs = lane === "sug" ? S.sug : S.rec;
+  let best = null;
+  for (let i = lowerBound(evs, t - tol); i < evs.length && evs[i].t <= t + tol; i++) {
+    const d = Math.abs(evs[i].t - t);
+    if (!best || d < best.d) best = { d, lane, t: evs[i].t, item: evs[i] };
+  }
+  return best;
+}
+function deleteMarks(lane, items) {
+  if (!items.length) return;
+  pushUndo();
+  if (lane === "rec") { const set = new Set(items); S.rec = S.rec.filter(e => !set.has(e)); }
+  else if (lane === "sug") { items.forEach(e => S.del.sug.add(sKey(e))); }
+  else items.forEach(h => S.del.p.add(nKey(h.src)));
+  applyDeletions(); S.hover = null; saveLocal(); updateSelInfo();
+  toast(items.length === 1 ? "Marca eliminada (⌘/Ctrl+Z para deshacer)" : `${items.length} marcas eliminadas (⌘/Ctrl+Z para deshacer)`);
+}
+const ctxMenu = document.createElement("div"); ctxMenu.className = "ctxmenu"; document.body.appendChild(ctxMenu);
+const closeCtx = () => ctxMenu.style.display = "none";
+document.addEventListener("pointerdown", e => { if (!ctxMenu.contains(e.target)) closeCtx(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeCtx(); });
+window.addEventListener("scroll", closeCtx, true);
+tl.addEventListener("contextmenu", e => {
+  e.preventDefault();
   if (!S.data) return;
+  const r = tl.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, t = S.tlStart + x / S.pps;
+  const hit = hitTest(x, y);
+  const lane = hit ? hit.lane : ["sug", "rec", "punteo"].find(k => y >= LANES[k][0] && y < LANES[k][1]);
+  const laneName = { sug: "del ritmo sugerido", rec: "de mi grabación", punteo: "del punteo" }[lane];
+  const opts = [];
+  if (hit) {
+    const what = hit.lane === "punteo" ? `nota ${(S.data.key.flats ? ES_FLAT : ES_SHARP)[hit.item.pitch % 12]}${Math.floor(hit.item.pitch / 12) - 1}` : KNAME[hit.item.kind] || "marca";
+    opts.push([`✕ Eliminar ${what} · ${fmt(hit.t)}`, () => deleteMarks(hit.lane, [hit.item])]);
+  }
+  if (lane && S.sel && t >= S.sel.a && t <= S.sel.b) {
+    const inSel = lane === "punteo" ? S.pHits.filter(h => h.t >= S.sel.a && h.t < S.sel.b)
+      : (lane === "sug" ? S.sug : S.rec).filter(ev => ev.t >= S.sel.a && ev.t < S.sel.b);
+    if (inSel.length) opts.push([`✕ Eliminar las ${inSel.length} marcas ${laneName} en la selección`, () => deleteMarks(lane, inSel)]);
+  }
+  if (lane && lane !== "rec" && (lane === "sug" ? S.del.sug.size : S.del.p.size)) {
+    opts.push([`↺ Recuperar todas las marcas borradas ${laneName}`, () => { pushUndo(); if (lane === "sug") S.del.sug.clear(); else S.del.p.clear(); applyDeletions(); saveLocal(); toast("Marcas recuperadas"); }]);
+  }
+  if (!opts.length) { closeCtx(); return; }
+  ctxMenu.innerHTML = opts.map(([l], i) => `<button data-i="${i}">${l}</button>`).join("");
+  ctxMenu.querySelectorAll("button").forEach(b => b.onclick = () => { closeCtx(); opts[+b.dataset.i][1](); });
+  ctxMenu.style.display = "block";
+  const mw = ctxMenu.offsetWidth, mh = ctxMenu.offsetHeight;
+  ctxMenu.style.left = Math.min(e.clientX, innerWidth - mw - 8) + "px";
+  ctxMenu.style.top = Math.min(e.clientY, innerHeight - mh - 8) + "px";
+});
+tl.addEventListener("pointermove", e => {
+  if (tlDrag || !S.data) return;
+  const r = tl.getBoundingClientRect();
+  S.hover = hitTest(e.clientX - r.left, e.clientY - r.top);
+  tl.title = S.hover ? "Clic derecho (o Supr) para eliminar esta marca" : "";
+});
+tl.addEventListener("pointerleave", () => { S.hover = null; });
+document.addEventListener("keydown", e => {
+  if ((e.key === "Delete" || e.key === "Backspace") && S.hover && !["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) {
+    e.preventDefault(); deleteMarks(S.hover.lane, [S.hover.item]);
+  }
+});
+tl.addEventListener("pointerdown", e => {
+  if (!S.data || e.button !== 0) return;
   const r = tl.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, t = S.tlStart + x / S.pps;
   if (y >= LANES.chords[0] && y < LANES.chords[1]) { const i = segIndexAt(t); seek(Math.max(0, S.segs[i] ? S.segs[i].start : t)); if (i >= 0) openPop(i, e.clientX, e.clientY); return; }
   tlDrag = { x, t };

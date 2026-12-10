@@ -40,9 +40,11 @@ Tus análisis y ajustes se guardan en `%APPDATA%\Guitarra Ritmica Secuencia` (Wi
 4. **Grabar** (reemplazar o añadir), secuenciador por casillas, bucles, patrones, cuantizar y deshacer.
 5. **Punteo**: en la tarjeta «Punteo» pulsa un tramo para ir a él; elige **Rítmica / Punteo / Las dos** en la barra
    de transporte y exporta el punteo (pista entera sincronizada o trozos, del clon o del original).
-6. **Exportar**: MIDI, guitarra (WAV 24 bits / MP3 320k), punteo, original y mezcla final, en la carpeta que elijas.
+6. **Limpiar**: clic derecho (o Supr) sobre una marca de la línea de tiempo → *Eliminar* (golpes y notas, con o
+   sin acorde); con una zona seleccionada, borra todas las de esa pista. ⌘/Ctrl+Z deshace.
+7. **Exportar**: MIDI, guitarra (WAV 24 bits / MP3 320k), punteo, original y mezcla final, en la carpeta que elijas.
    Todos los audios duran exactamente lo mismo que el original.
-7. **⌂ Inicio** vuelve a la pantalla inicial para empezar con otro archivo; lo analizado queda en «Recientes».
+8. **⌂ Inicio** vuelve a la pantalla inicial para empezar con otro archivo; lo analizado queda en «Recientes».
 
 Si un acorde no es correcto, haz clic en él (tabla o línea de tiempo) para cambiarlo.
 

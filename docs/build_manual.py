@@ -510,7 +510,18 @@ def build():
           *bullets(["<b>Clic</b> para ir a ese momento. Clic en un acorde para editarlo.",
                     "<b>Arrastra</b> en «Ritmo sugerido» o «Mi grabación» para <b>seleccionar</b> una zona (para "
                     "bucles y patrones).",
-                    f"<b>Rueda</b> para desplazarte; <b>{S('⌘')}/Ctrl + rueda</b> o el deslizador para hacer zoom."])]
+                    f"<b>Rueda</b> para desplazarte; <b>{S('⌘')}/Ctrl + rueda</b> o el deslizador para hacer zoom."]),
+          P("Limpiar marcas que sobran", "h2"),
+          P("Puedes borrar a mano cualquier marca que no quieras, tenga acorde o no: golpes del <b>ritmo sugerido</b>, "
+            "golpes de <b>mi grabación</b> y notas del <b>punteo</b>. Así el resultado final (lo que suena y lo que se "
+            "exporta) queda más limpio."),
+          *bullets(["Pasa el ratón por encima de la marca: se rodea con un recuadro rojo discontinuo.",
+                    "<b>Clic derecho → Eliminar</b> (o la tecla <b>Supr</b> / borrar).",
+                    "Para borrar muchas de golpe: selecciona una zona arrastrando, haz clic derecho dentro de ella "
+                    "sobre la pista que quieras y elige <b>Eliminar las N marcas … en la selección</b>.",
+                    f"<b>Deshacer</b> con {S('⌘')}/Ctrl + Z, o clic derecho → <b>Recuperar todas las marcas "
+                    "borradas</b> de esa pista.",
+                    "Lo borrado se guarda con la canción: al volver a abrirla desde «Recientes» sigue borrado."])]
 
     # ------------------------------------------------------------------ 12
     s += [PageBreak(), P("12. Grabar, bucles y patrones", "h1"),
@@ -610,7 +621,8 @@ def build():
                   "cortos en los bordes."],
                  ["La rítmica calla en los tramos de punteo", "El clon del rasgueo no toca donde sólo hay punteo, "
                   "para no inventar acordes encima de una falseta."],
-                 ["Volver a detectar", "Repite el análisis del punteo de esta canción."]],
+                 ["Volver a detectar", "Repite el análisis del punteo de esta canción."],
+                 ["Clic derecho en una nota", "La elimina del punteo (capítulo 11, «Limpiar marcas que sobran»)."]],
                 [52 * mm, CW - 52 * mm])]),
           tip("si una canción no tiene tramos de sólo punteo, la tarjeta lo dice y la pista queda vacía. La "
               "detección funciona mejor con una pista de guitarra sola.")]
@@ -653,7 +665,8 @@ def build():
                  [f"{K('Mayús')} + golpe", "Golpe más suave"],
                  [K("R"), "Grabar / parar la grabación"],
                  [K("Inicio"), "Volver al principio de la canción"],
-                 [f"{K('⌘')} / {K('Ctrl')} + {K('Z')}", "Deshacer"]],
+                 [f"{K('⌘')} / {K('Ctrl')} + {K('Z')}", "Deshacer"],
+                 [f"{K('Supr')} / clic derecho", "Eliminar la marca de la línea de tiempo que está bajo el ratón"]],
                 [50 * mm, CW - 50 * mm]),
           P("18. Problemas frecuentes", "h1"),
           table([["Problema", "Solución"],

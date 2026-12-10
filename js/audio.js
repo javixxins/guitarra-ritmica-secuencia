@@ -325,7 +325,7 @@ function fingerLine(notes) {
       ringing[best.s] = n;
       const x = Math.max(0, Math.min(1, ((n.vel ?? 80) - 40) / 85));
       out.push({ t: n.start, s: best.s, pitch: n.pitch, fret: best.fret, vel: 0.3 + 0.7 * x, bright: 0.45 + 0.35 * x,
-        dur: Math.max(0.06, n.end - n.start), kind: "N", punteo: true });
+        dur: Math.max(0.06, n.end - n.start), kind: "N", punteo: true, src: n });
     }
     i = j + 1;
   }
