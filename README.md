@@ -57,3 +57,8 @@ publicar una etiqueta `v*`.
 ## Créditos
 Detección de notas: [basic-pitch](https://github.com/spotify/basic-pitch) © Spotify (Apache 2.0).
 Audio: librosa, ffmpeg (vía imageio-ffmpeg), ONNX Runtime.
+
+## Licencia
+[MIT](LICENSE): software libre. Puedes usarlo, copiarlo, modificarlo y redistribuirlo (también con fines comerciales)
+manteniendo el aviso de copyright. Las bibliotecas incluidas conservan sus propias licencias (basic-pitch: Apache 2.0;
+ffmpeg: LGPL/GPL).
