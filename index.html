@@ -98,7 +98,7 @@ input[type=range]{accent-color:var(--blue);width:100px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:12px}
 .card h3{margin:0 0 8px;font-size:12px;letter-spacing:1.4px;text-transform:uppercase;color:var(--mut);display:flex;align-items:center;gap:8px}
 .card h3 .grow{flex:1}
-#timeline{width:100%;height:232px;display:block;cursor:pointer;border-radius:4px}
+#timeline{width:100%;height:282px;display:block;cursor:pointer;border-radius:4px}
 .legend{display:flex;gap:10px;color:var(--mut);font-size:11.5px;flex-wrap:wrap;text-transform:none;letter-spacing:0}
 .legend i{font-style:normal;font-weight:700}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -125,6 +125,12 @@ input[type=range]{accent-color:var(--blue);width:100px}
 .loopbox{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
 .loopbox input[type=text]{width:250px;font-family:ui-monospace,Menlo,monospace}
 .help{color:var(--mut);font-size:12px;line-height:1.6}
+.pregs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.pregs button{font:12px ui-monospace,Menlo,monospace;padding:3px 8px;border-color:#3c5a3a;color:#bfe8b0}
+.pregs button:hover{background:#22331f}
+.popts{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:6px}
+.popts label{display:flex;gap:6px;align-items:center;color:var(--dim);font-size:12px}
+.popts select{color:var(--text)}
 kbd{background:#2c2e33;border:1px solid #4a4d55;border-bottom-width:2px;border-radius:3px;padding:0 5px;font:11.5px ui-monospace,Menlo,monospace;color:var(--text)}
 .pop{position:fixed;z-index:20;background:#24252a;border:1px solid #4d5058;border-radius:8px;padding:12px;width:310px;box-shadow:0 18px 40px rgba(0,0,0,.6);display:none}
 .pop h4{margin:0 0 6px;font:600 18px var(--serif)}
@@ -192,6 +198,8 @@ kbd{background:#2c2e33;border:1px solid #4a4d55;border-bottom-width:2px;border-r
   <div class="transport">
     <span class="seg" id="modeSeg"><button data-m="auto" class="on" title="La guitarra toca el clon del original">Automático (clon)</button><button data-m="manual" title="Tocas tú con el ratón o las flechas">Manual</button></span>
     <span class="sep"></span>
+    <span class="seg" id="partSeg"><button data-p="ritmica" title="Sólo la guitarra rítmica (rasgueos)">Rítmica</button><button data-p="punteo" title="Sólo los punteos clonados del original">Punteo</button><button data-p="ambas" class="on" title="Rítmica y punteo a la vez">Las dos</button></span>
+    <span class="sep"></span>
     <button id="btnStart" title="Al principio (Inicio)">⏮</button>
     <button id="btnPlay" title="Reproducir / pausa (espacio)" style="min-width:80px">▶ Play</button>
     <button id="btnStop" title="Parar">⏹</button>
@@ -238,13 +246,18 @@ kbd{background:#2c2e33;border:1px solid #4a4d55;border-bottom-width:2px;border-r
         <div class="ctl"><button class="small" data-mute="g">M</button><button class="small" data-solo="g">S</button><input type="range" id="volG" min="0" max="1.5" step="0.01" value="1"><button class="small" id="expGwav">WAV</button><button class="small" id="expGmp3">MP3</button></div>
       </div>
       <div class="track">
+        <span class="dot" style="background:var(--green)"></span>
+        <div><div class="t">Punteo · notas clonadas</div><div class="d" id="pInfo">Tramos sin guitarra rítmica: sólo las notas que suenan</div></div>
+        <div class="ctl"><button class="small" data-mute="p">M</button><button class="small" data-solo="p">S</button><input type="range" id="volP" min="0" max="1.5" step="0.01" value="1"><button class="small" id="expPmidi">MIDI</button><button class="small" id="expPwav">WAV</button><button class="small" id="expPmp3">MP3</button></div>
+      </div>
+      <div class="track">
         <span class="dot" style="background:var(--blue)"></span>
         <div><div class="t">Audio · original</div><div class="d" id="origInfo">La referencia que has cargado</div></div>
         <div class="ctl"><button class="small" data-mute="o">M</button><button class="small" data-solo="o">S</button><input type="range" id="volO" min="0" max="1.5" step="0.01" value="0.8"></div>
       </div>
       <div class="track">
         <span class="dot" style="background:#e6e8ec"></span>
-        <div><div class="t">Mezcla final</div><div class="d">Guitarra + original con los volúmenes de arriba</div></div>
+        <div><div class="t">Mezcla final</div><div class="d">Guitarra + punteo + original con los volúmenes de arriba</div></div>
         <div class="ctl"><span class="lbl">Master</span><input type="range" id="volM" min="0" max="1.5" step="0.01" value="0.9"><button class="small" id="expMwav">WAV</button><button class="small" id="expMmp3">MP3</button></div>
       </div>
       <div class="folder">
@@ -252,6 +265,17 @@ kbd{background:#2c2e33;border:1px solid #4a4d55;border-bottom-width:2px;border-r
         <span class="grow" style="flex:1"></span><button id="expAll">Exportar todo</button>
       </div>
       <div class="lbl" id="exportMsg" style="margin-top:6px"></div>
+    </div>
+ </div>
+
+ <div class="card" id="pCard">
+    <h3>Punteo · tramos sin guitarra rítmica<span class="grow"></span><button class="small" id="pRedo" title="Vuelve a analizar los punteos de esta canción">Volver a detectar</button></h3>
+    <div class="help" id="pStatus">Carga una canción: la app busca los tramos en los que no hay rasgueo sino sólo notas punteadas (falsetas, melodías, picados, bajos con el pulgar) y los clona nota a nota en una pista aparte.</div>
+    <div class="pregs" id="pRegs"></div>
+    <div class="popts">
+      <label>Exportar <select id="pPieces"><option value="full">la pista entera (sincronizada con la canción)</option><option value="pieces">sólo los trozos (un archivo por tramo)</option></select></label>
+      <label>Audio de <select id="pSource"><option value="clone">el clon (notas limpias)</option><option value="orig">el original (recortado)</option></select></label>
+      <label><input type="checkbox" id="pQuiet" checked> la rítmica calla en los tramos de punteo</label>
     </div>
  </div>
 

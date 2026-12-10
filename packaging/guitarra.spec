@@ -10,7 +10,7 @@ VERSION = os.environ.get("APP_VERSION", "1.0.0")
 
 datas = [(os.path.join(ROOT, "index.html"), "."), (os.path.join(ROOT, "icon.png"), "."),
          (os.path.join(ROOT, "js"), "js")]
-binaries, hidden = [], ["deteccion", "analisis", "acordes", "guitarra_ritmica", "ritmo_original",
+binaries, hidden = [], ["deteccion", "analisis", "acordes", "guitarra_ritmica", "ritmo_original", "punteo",
                         "sklearn.utils._typedefs", "sklearn.neighbors._partition_nodes"]
 for pkg in ("basic_pitch", "librosa", "resampy", "imageio_ffmpeg", "onnxruntime", "soxr", "soundfile",
             "pretty_midi", "mir_eval"):

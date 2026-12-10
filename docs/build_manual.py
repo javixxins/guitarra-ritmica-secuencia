@@ -19,8 +19,10 @@ from reportlab.platypus.tableofcontents import TableOfContents
 HERE = os.path.dirname(os.path.abspath(__file__))
 IMG = os.path.join(HERE, "img")
 OUT = os.path.join(HERE, "Manual de Guitarra Ritmica Secuencia.pdf")
-VERSION = "1.0"
+VERSION = "1.1"
 REPO = "github.com/javixxins/guitarra-ritmica-secuencia"
+AUTHOR = "Fran Moreno"
+DATE = "Diciembre de 2026"
 
 FONT_DIR = "/System/Library/Fonts/Supplemental"
 pdfmetrics.registerFont(TTFont("Body", os.path.join(FONT_DIR, "Arial.ttf")))
@@ -107,28 +109,92 @@ class Doc(BaseDocTemplate):
 
 
 def cover(c, doc):
+    """Portada: foto de la guitarra a sangre con fundido, título grande y franja de datos."""
+    from reportlab.lib.utils import ImageReader
     c.saveState()
-    c.setFillColor(DARK)
+    c.setFillColor(colors.HexColor("#141519"))
     c.rect(0, 0, W, H, fill=1, stroke=0)
-    img = os.path.join(IMG, "03_guitarra.jpg")
-    iw = W
-    ih = iw * 902 / 2812
-    c.drawImage(img, 0, H * 0.40, iw, ih, mask="auto")
+    # --- foto a sangre, ya fundida con el fondo (docs/img/portada.jpg)
+    hero_h = H * 0.50
+    c.drawImage(os.path.join(IMG, "portada.jpg"), 0, H - hero_h, W, hero_h)
+    # --- cabecera
+    c.drawImage(os.path.join(HERE, "..", "icon.png"), M, H - 22 * mm, 10 * mm, 10 * mm, mask="auto")
     c.setFillColor(colors.white)
-    c.setFont("Bold", 30)
-    c.drawString(M, H * 0.30, "Guitarra Rítmica")
-    c.drawString(M, H * 0.30 - 36, "Secuencia")
-    c.setFillColor(ORANGE)
-    c.rect(M, H * 0.30 - 56, 60, 3, fill=1, stroke=0)
+    c.setFont("Bold", 9.5)
+    c.drawString(M + 13 * mm, H - 15.2 * mm, "GUITARRA RÍTMICA SECUENCIA")
     c.setFillColor(colors.HexColor("#c9ced6"))
-    c.setFont("Body", 14)
-    c.drawString(M, H * 0.30 - 84, "Manual de instrucciones y tutorial")
-    c.setFont("Body", 10.5)
-    c.drawString(M, H * 0.30 - 104, "Detecta los acordes, las notas y el rasgueo de una guitarra y los clona")
-    c.drawString(M, H * 0.30 - 119, "en una guitarra flamenca que puedes tocar, grabar y exportar.")
+    c.setFont("Body", 8)
+    c.drawString(M + 13 * mm, H - 19.4 * mm, "Software libre para guitarristas")
+    vt = f"VERSIÓN {VERSION}"
+    vw = pdfmetrics.stringWidth(vt, "Bold", 8) + 7 * mm
+    c.setFillColor(colors.HexColor("#0c0d10"), alpha=0.78)
+    c.roundRect(W - M - vw, H - 18.6 * mm, vw, 6.6 * mm, 3.3 * mm, fill=1, stroke=0)
+    c.setFillColor(colors.HexColor("#f0a030"), alpha=1)
+    c.setFont("Bold", 8)
+    c.drawCentredString(W - M - vw / 2, H - 16.1 * mm, vt)
+    # --- título
+    y = H - hero_h + 6 * mm
+    c.setFillColor(ORANGE)
+    c.setFont("Bold", 9)
+    label = "MANUAL DE INSTRUCCIONES  ·  TUTORIAL PASO A PASO"
+    x = M
+    for ch in label:                                   # versalitas espaciadas
+        c.drawString(x, y, ch)
+        x += pdfmetrics.stringWidth(ch, "Bold", 9) + 1.6
+    c.setFillColor(colors.white)
+    c.setFont("Bold", 46)
+    c.drawString(M - 1.5, y - 52, "Guitarra Rítmica")
+    c.setFillColor(colors.HexColor("#f0a030"))
+    c.drawString(M - 1.5, y - 102, "Secuencia")
+    c.setFillColor(colors.HexColor("#aeb4be"))
+    c.setFont("Body", 12.5)
+    c.drawString(M, y - 132, "Escucha una guitarra, detecta sus acordes, su rasgueo y sus punteos,")
+    c.drawString(M, y - 149, "y los clona en una guitarra flamenca que puedes tocar, grabar y exportar.")
+    # --- cuatro claves
+    feats = [("Acordes", "detectados y verificados"), ("Rasgueo", "cada golpe de la mano derecha"),
+             ("Punteo", "falsetas clonadas nota a nota"), ("Exportar", "MIDI · WAV · MP3")]
+    gy, gw = y - 228, (CW - 3 * 5 * mm) / 4
+    for k, (t, d) in enumerate(feats):
+        gx = M + k * (gw + 5 * mm)
+        c.setFillColor(colors.HexColor("#1f2126"))
+        c.setStrokeColor(colors.HexColor("#2c2f36")); c.setLineWidth(0.6)
+        c.roundRect(gx, gy, gw, 21 * mm, 2.5 * mm, fill=1, stroke=1)
+        c.setFillColor([ORANGE, BLUE, colors.HexColor("#7fc46a"), colors.HexColor("#d0328f")][k])
+        c.rect(gx + 4 * mm, gy + 21 * mm - 5.5 * mm, 7 * mm, 1.2, fill=1, stroke=0)
+        c.setFillColor(colors.white)
+        c.setFont("Bold", 11)
+        c.drawString(gx + 4 * mm, gy + 9.5 * mm, t)
+        c.setFillColor(colors.HexColor("#9aa0aa"))
+        c.setFont("Body", 7.6)
+        c.drawString(gx + 4 * mm, gy + 4.8 * mm, d)
+    # --- autoría
+    ay = 44 * mm
+    c.setFillColor(ORANGE)
+    c.rect(M, ay + 10.5 * mm, 9 * mm, 1.2, fill=1, stroke=0)
     c.setFillColor(colors.HexColor("#8b919b"))
-    c.setFont("Body", 9)
-    c.drawString(M, 22 * mm, f"Versión {VERSION} · Windows y Mac · {REPO}")
+    c.setFont("Body", 8.5)
+    c.drawString(M, ay + 5.5 * mm, "Creado por")
+    c.setFillColor(colors.white)
+    c.setFont("Bold", 17)
+    c.drawString(M, ay - 1 * mm, AUTHOR)
+    c.setFillColor(colors.HexColor("#8b919b"))
+    c.setFont("Body", 8.5)
+    c.drawRightString(W - M, ay + 5.5 * mm, "Edición")
+    c.setFillColor(colors.HexColor("#e6e8ec"))
+    c.setFont("Bold", 11)
+    c.drawRightString(W - M, ay - 0.2 * mm, DATE)
+    # --- pie
+    c.setStrokeColor(colors.HexColor("#2c2e35"))
+    c.setLineWidth(0.6)
+    c.line(M, 27 * mm, W - M, 27 * mm)
+    c.setFillColor(colors.HexColor("#e6e8ec"))
+    c.setFont("Bold", 8.5)
+    c.drawString(M, 20 * mm, "Windows 10 / 11   ·   macOS (Apple Silicon e Intel)")
+    c.setFillColor(colors.HexColor("#8b919b"))
+    c.setFont("Body", 8.5)
+    c.drawString(M, 15.5 * mm, REPO)
+    c.drawRightString(W - M, 20 * mm, f"Licencia libre MIT  ·  © 2026 {AUTHOR}")
+    c.drawRightString(W - M, 15.5 * mm, "Sin conexión · tus archivos no salen de tu equipo")
     c.restoreState()
 
 
@@ -140,6 +206,7 @@ def normal(c, doc):
     c.setFont("Body", 8)
     c.setFillColor(MUTED)
     c.drawString(M, H - 11 * mm, "Guitarra Rítmica Secuencia · Manual")
+    c.drawRightString(W - M, H - 11 * mm, f"© 2026 {AUTHOR} · Licencia MIT")
     c.drawRightString(W - M, 10 * mm, str(doc.page))
     c.restoreState()
 
@@ -201,7 +268,7 @@ def tip(text, title="Consejo", color=BLUE):
 
 def build():
     doc = Doc(OUT, pagesize=A4, leftMargin=M, rightMargin=M, topMargin=20 * mm, bottomMargin=18 * mm,
-              title="Guitarra Rítmica Secuencia — Manual", author="Guitarra Rítmica Secuencia",
+              title="Guitarra Rítmica Secuencia — Manual", author=AUTHOR,
               subject="Manual de instrucciones y tutorial")
     frame = Frame(M, 18 * mm, CW, H - 38 * mm, id="f")
     doc.addPageTemplates([PageTemplate("cover", [Frame(0, 0, W, H)], onPage=cover),
@@ -221,6 +288,9 @@ def build():
           P("Con eso hace dos cosas:"),
           *bullets(["<b>Clona</b> la guitarra: la reproduce en una guitarra flamenca con los mismos acordes, el mismo "
                     "tempo, el mismo ritmo y la misma dinámica, mientras el mástil enseña la digitación de cada acorde.",
+                    "Encuentra los <b>tramos de sólo punteo</b> (falsetas, melodías, picados, sin rasgueo) y los "
+                    "clona nota a nota en una <b>pista de punteo</b> aparte, con su propio volumen y exportable a "
+                    "MIDI, WAV y MP3 (capítulo 14).",
                     "Te deja <b>tocar tú</b> el ritmo de la mano derecha con el ratón o el teclado sobre esos acordes, "
                     "grabarlo, repetirlo en bucle y exportarlo a <b>MIDI, WAV y MP3</b>."]),
           P("La regla de oro de la app es <b>no inventar</b>: si un acorde o una nota no se confirma en el audio, no "
@@ -417,6 +487,8 @@ def build():
           img("07_transporte.jpg", "Modo, reproducción, grabación y opciones de toque."),
           table([["Control", "Qué hace"],
                  ["Automático (clon) / Manual", "Quién toca la mano derecha: el clon o tú (capítulo 6)."],
+                 ["Rítmica / Punteo / Las dos", "Qué guitarra suena: sólo la rítmica (rasgueos), sólo el punteo "
+                  "clonado o las dos a la vez. También decide qué guarda «Exportar todo» (capítulo 14)."],
                  [S("⇤"), "Vuelve al principio (también la tecla Inicio)."],
                  [f"{S('▶')} Play", "Reproduce o pausa (barra espaciadora)."],
                  [S("■"), "Para y vuelve al punto de partida."],
@@ -432,8 +504,8 @@ def build():
     # ------------------------------------------------------------------ 11
     s += [P("11. La línea de tiempo", "h1"),
           img("08_linea_tiempo.jpg", "Compases, acordes, ritmo sugerido, tu grabación y la onda del original."),
-          P("Tiene cinco pistas: la <b>regla</b> de compases, los <b>acordes</b> (de colores), el <b>ritmo "
-            "sugerido (clon)</b>, <b>mi grabación</b> y la onda del <b>original</b>. Los símbolos del ritmo son: "
+          P("Tiene seis pistas: la <b>regla</b> de compases, los <b>acordes</b> (de colores), el <b>ritmo "
+            "sugerido (clon)</b>, <b>mi grabación</b>, el <b>punteo (clon)</b> y la onda del <b>original</b>. Los símbolos del ritmo son: "
             f"{S('↓')} abajo, {S('↑')} arriba, R rasgueado, ✕ apagado, p pulgar, • punteo, G golpe."),
           *bullets(["<b>Clic</b> para ir a ese momento. Clic en un acorde para editarlo.",
                     "<b>Arrastra</b> en «Ritmo sugerido» o «Mi grabación» para <b>seleccionar</b> una zona (para "
@@ -475,15 +547,21 @@ def build():
                   "dirección del rasgueo; golpes en un canal de percusión.", ".MID"],
                  ["Audio · guitarra generada", "Solo la guitarra clonada (o tu toque en modo Manual), "
                   "normalizada.", "WAV 24 bits · MP3 320k"],
+                 ["Punteo · notas clonadas", "Sólo los tramos de punteo (capítulo 14): la pista entera, "
+                  "sincronizada y con la misma duración que el original, o un archivo por tramo.",
+                  ".MID · WAV · MP3"],
                  ["Audio · original", "La grabación que cargaste. Sirve para la mezcla.", "—"],
-                 ["Mezcla final", "Guitarra + original con los volúmenes de cada pista y el Master.",
+                 ["Mezcla final", "Guitarra + punteo + original con los volúmenes de cada pista y el Master.",
                   "WAV 24 bits · MP3 320k"]],
                 [40 * mm, CW - 40 * mm - 36 * mm, 36 * mm]),
           Spacer(1, 8),
           *bullets(["<b>M</b> silencia una pista y <b>S</b> la deja sola (también en la mezcla exportada).",
                     "<b>Elegir carpeta…</b> fija dónde se guardan los archivos. Si no has elegido ninguna, la app te "
                     "lo pregunta la primera vez.",
-                    "<b>Exportar todo</b> guarda de una vez el MIDI, la guitarra y la mezcla, en WAV y MP3.",
+                    "<b>Exportar todo</b> guarda de una vez el MIDI, la guitarra y la mezcla, en WAV y MP3. Con el "
+                    "selector en <b>Punteo</b> guarda el punteo y la mezcla; con <b>Las dos</b>, todo.",
+                    "Todos los audios exportados duran <b>exactamente lo mismo que el original</b>: se pueden "
+                    "arrastrar a un DAW junto al original y quedan alineados desde el segundo cero.",
                     "El nombre del archivo indica si es el clon («- clon») o tu toque («- mi toque»)."]),
           P("Mientras exporta, el texto bajo los botones indica el avance: «Generando la guitarra… 45 %», "
             "«Aplicando la sala…», «Codificando el WAV…», «Guardando…» y al final «Guardado: …». Una canción de "
@@ -492,7 +570,53 @@ def build():
               "asignarlo a tu propia librería de guitarra.")]
 
     # ------------------------------------------------------------------ 14
-    s += [PageBreak(), P("14. Sonido y muestras de guitarra", "h1"),
+    s += [PageBreak(), P("14. Punteo: tramos sin guitarra rítmica", "h1"),
+          P("Muchas grabaciones alternan el <b>rasgueo</b> con <b>falsetas</b> o melodías punteadas. La app busca "
+            "los tramos en los que no hay guitarra rítmica, sólo notas sueltas (con o sin bajos de pulgar), y los "
+            "monta en una pista aparte: el <b>punteo clonado</b>."),
+          img("16_punteo.jpg", "La tarjeta del punteo: tramos encontrados y opciones de exportación."),
+          img("15_punteo_linea.jpg", "En verde, los tramos de punteo y sus notas (altura = tono, largo = duración, "
+              "brillo = fuerza). El ritmo sugerido se apaga en esos tramos."),
+          P("Cómo se clona sin inventar", "h2"),
+          *bullets(["Cada nota se comprueba en el espectro: tiene que estar entre las que más suenan y tiene que "
+                    "<b>arrancar</b> en ese instante. Se descartan las colas de un rasgueo anterior, los armónicos y "
+                    "las cuerdas que vibran por simpatía.",
+                    "Los bajos de pulgar sólo se aceptan si su nota fundamental sube de verdad en el ataque.",
+                    "Cada nota suena en su <b>instante real</b> (con 2–3 ms de precisión), con su <b>fuerza</b> y su "
+                    "<b>duración</b> reales, con muestras distintas en cada toque. Así no suena robótica.",
+                    "La digitación es la de un guitarrista: la mano se mueve lo menos posible y una nota no corta "
+                    "otra que todavía tiene que sonar."]),
+          P("Tutorial: escuchar y exportar un punteo", "h2"),
+          *bullets(["Carga la canción. La detección del punteo se hace sola: al acabar, la tarjeta «Punteo» "
+                    "muestra los tramos encontrados y la ficha de arriba dice «Punteo N tramos».",
+                    "Pulsa un tramo (por ejemplo «▶ 0:10.2 – 0:18.5 · 24 notas»): la app salta a él y lo "
+                    "selecciona en la línea de tiempo. Pulsa Play.",
+                    "Elige en la barra de transporte <b>Punteo</b> para oír sólo el punteo, <b>Rítmica</b> para oír "
+                    "sólo el rasgueo o <b>Las dos</b>.",
+                    "Ajusta el volumen con el deslizador de «Punteo · notas clonadas» en «Pistas y exportación» "
+                    "(M silencia la pista, S la deja sola).",
+                    "Elige cómo exportar en la tarjeta «Punteo» y pulsa <b>MIDI</b>, <b>WAV</b> o <b>MP3</b> en la "
+                    "fila del punteo."], numbered=True),
+          KeepTogether([P("Opciones", "h2"),
+          table([["Opción", "Qué hace"],
+                 ["Exportar: la pista entera", "Un solo archivo con la <b>misma duración que el original</b>: "
+                  "silencio donde no hay punteo y cada nota en el mismo instante que en el original. El MIDI "
+                  "también dura lo mismo y lleva una marca «Punteo 1, 2…» al principio de cada tramo."],
+                 ["Exportar: sólo los trozos", "Un archivo por tramo, con su número y el minuto en el que empieza "
+                  "(«… - punteo 01 - 0m10s.wav»)."],
+                 ["Audio de: el clon", "Las notas clonadas con la guitarra de la app: limpias, sin el resto de "
+                  "la grabación."],
+                 ["Audio de: el original", "El audio de la grabación recortado a los tramos de punteo, con fundidos "
+                  "cortos en los bordes."],
+                 ["La rítmica calla en los tramos de punteo", "El clon del rasgueo no toca donde sólo hay punteo, "
+                  "para no inventar acordes encima de una falseta."],
+                 ["Volver a detectar", "Repite el análisis del punteo de esta canción."]],
+                [52 * mm, CW - 52 * mm])]),
+          tip("si una canción no tiene tramos de sólo punteo, la tarjeta lo dice y la pista queda vacía. La "
+              "detección funciona mejor con una pista de guitarra sola.")]
+
+    # ------------------------------------------------------------------ 15
+    s += [PageBreak(), P("15. Sonido y muestras de guitarra", "h1"),
           P("La app trae una <b>guitarra sintetizada</b> que funciona sin instalar nada más. Para un sonido más "
             "realista puedes usar un <b>instrumento de guitarra en formato DecentSampler</b> (una carpeta con un "
             "archivo <b>.dspreset</b> y sus muestras WAV/FLAC):"),
@@ -502,7 +626,7 @@ def build():
                     "reales ✓»."], numbered=True),
           P("Las muestras se usan con varias tomas por nota (round-robin) para que el sonido no sea robótico, y "
             "con el apagado natural de cada cuerda cuando se vuelve a tocar."),
-          P("15. Cómo escucha la app", "h1"),
+          P("16. Cómo escucha la app", "h1"),
           img("12_como_escucha.jpg", None, width=CW * 0.85, max_h=70 * mm),
           *bullets(["<b>Acordes</b>: busca el pulso real, escucha las notas con la red neuronal basic-pitch (de "
                     "Spotify) y con un análisis del espectro afinado que elimina los armónicos, separa bajos y "
@@ -512,10 +636,13 @@ def build():
                     "tensiones (6ª, 9ª, ♭9) solo se aceptan si las confirman los dos. Si no se confirma, queda "
                     "dudoso y no suena.",
                     "<b>Mano derecha</b>: cada golpe con su instante (±3 ms), acento, brillo, cuerdas que entran y "
-                    "tipo. La dirección sigue el movimiento de péndulo de la mano sobre la subdivisión real."])]
+                    "tipo. La dirección sigue el movimiento de péndulo de la mano sobre la subdivisión real.",
+                    "<b>Punteo</b>: mide cuántas cuerdas suenan a la vez y cuántas notas arranca cada ataque; un "
+                    "rasgueo enciende 4–6 cuerdas de golpe y un punteo, una. Una decisión con memoria separa los "
+                    "tramos para que no salte por una nota suelta."])]
 
-    # ------------------------------------------------------------------ 16
-    s += [PageBreak(), P("16. Atajos de teclado", "h1"),
+    # ------------------------------------------------------------------ 17
+    s += [PageBreak(), P("17. Atajos de teclado", "h1"),
           table([["Tecla", "Acción"],
                  [K("Espacio"), "Reproducir / pausa"],
                  [K("↓"), "Rasgueo hacia abajo"],
@@ -528,7 +655,7 @@ def build():
                  [K("Inicio"), "Volver al principio de la canción"],
                  [f"{K('⌘')} / {K('Ctrl')} + {K('Z')}", "Deshacer"]],
                 [50 * mm, CW - 50 * mm]),
-          P("17. Problemas frecuentes", "h1"),
+          P("18. Problemas frecuentes", "h1"),
           table([["Problema", "Solución"],
                  ["No suena nada", "Haz un clic en la página (el navegador necesita un gesto para activar el "
                   "audio) y comprueba el volumen de las pistas y que no estén en M."],
@@ -543,9 +670,12 @@ def build():
                  ["Windows: «Windows protegió su PC»", "Más información → Ejecutar de todas formas."],
                  ["Cerré el navegador y la app sigue abierta", "Vuelve a abrir la app (se abre en el navegador) y "
                   f"pulsa Salir."],
+                 ["No aparece ningún punteo", "La canción no tiene tramos sin rasgueo, o el punteo va encima "
+                  "de la rítmica (dos guitarras a la vez): la app sólo separa tramos en los que no hay rasgueo."],
                  ["El análisis falla", "Prueba con otro formato (WAV o MP3) o con una pista de guitarra sola."]],
                 [55 * mm, CW - 55 * mm]),
-          P("18. Créditos y licencia", "h1"),
+          P("19. Créditos y licencia", "h1"),
+          P(f"<b>Creado por {AUTHOR}.</b> Idea, diseño y dirección del proyecto, y este manual."),
           P("Guitarra Rítmica Secuencia es <b>software libre</b> con licencia <b>MIT</b>: puedes usarlo, copiarlo, "
             "modificarlo y redistribuirlo manteniendo el aviso de copyright. Código y descargas: "
             f"<b>{REPO}</b>"),

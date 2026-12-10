@@ -203,13 +203,47 @@ def run_analysis(jid):
                      "-c:a", "pcm_s16le", wav], encoding="utf-8", errors="ignore")
             if r.returncode != 0 or not os.path.exists(wav):
                 raise ValueError("No se pudo leer el audio del archivo: " + (r.stderr or "")[-300:])
-            res = deteccion.analyze(wav, progress)
+            res = deteccion.analyze(wav, lambda p, m: progress(p * 0.93, m))
+            res["punteo"] = compute_punteo(wav, res, lambda p, m: progress(93 + p * 0.07, "Punteo: " + m))
             with open(os.path.join(d, "result.json"), "w", encoding="utf-8") as fh:
                 json.dump(res, fh, ensure_ascii=False)
             job.update(status="done", progress=100, message="Análisis terminado")
         except Exception as e:
             traceback.print_exc()
             job.update(status="error", message=str(e))
+
+
+def compute_punteo(wav, res, progress=lambda p, m: None):
+    import librosa
+    import deteccion
+    import punteo
+    y, _ = librosa.load(wav, sr=deteccion.SR, mono=True)
+    y = y / (np.abs(y).max() + 1e-9) * 0.9
+    return punteo.detect(y, res, progress)
+
+
+@app.route("/api/punteo/<jid>", methods=["GET", "POST"])
+def api_punteo(jid):
+    """Tramos de sólo punteo y sus notas. Se calcula una vez y se guarda con el análisis."""
+    d = job_dir(jid)
+    rp = os.path.join(d, "result.json")
+    if not os.path.exists(rp):
+        abort(404)
+    with open(rp, encoding="utf-8") as fh:
+        res = json.load(fh)
+    import punteo
+    cur = res.get("punteo")
+    if cur and cur.get("version") == punteo.VERSION and request.method == "GET":
+        return jsonify(cur)
+    with work_lock:
+        try:
+            res["punteo"] = compute_punteo(os.path.join(d, "audio.wav"), res)
+        except Exception as e:
+            traceback.print_exc()
+            return jsonify({"error": f"No se pudo detectar el punteo: {e}"}), 500
+        with open(rp, "w", encoding="utf-8") as fh:
+            json.dump(res, fh, ensure_ascii=False)
+    return jsonify(res["punteo"])
 
 
 @app.route("/api/job/<jid>")

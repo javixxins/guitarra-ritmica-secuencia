@@ -5,6 +5,12 @@ Carga un **MP4, MOV, WAV o MP3** de guitarra (mejor un stem). La app detecta los
 encima) y los **clona**: misma armonía, ritmo, dinámica y rasgueo. También puedes tocar tú el ritmo con el ratón o el
 teclado, grabarlo y exportarlo a **MIDI, WAV y MP3**.
 
+**Novedad 1.1 · Punteo**: la app separa los tramos en los que no hay guitarra rítmica, sólo notas punteadas
+(falsetas, melodías, picados, bajos de pulgar), y los clona nota a nota en una **pista de punteo** con su propio
+volumen. Cada nota se verifica en el espectro (nada de armónicos, colas ni bajos fantasma) y suena en su instante
+real, con su fuerza y su duración. Se exporta a **MIDI, WAV y MP3**: la pista entera, con la misma duración que el
+original y alineada con él, o un archivo por tramo. Un selector **Rítmica · Punteo · Las dos** elige qué suena.
+
 ## Descargar
 
 Ve a **[Releases](../../releases/latest)** y descarga el instalable de tu sistema:
@@ -24,7 +30,7 @@ Tus análisis y ajustes se guardan en `%APPDATA%\Guitarra Ritmica Secuencia` (Wi
 `~/Library/Application Support/Guitarra Ritmica Secuencia` (Mac).
 
 ## Manual
-📘 **[Manual de instrucciones y tutorial (PDF)](docs/Manual%20de%20Guitarra%20Ritmica%20Secuencia.pdf)**: instalación, primeros pasos, la guitarra, modo automático y manual, acordes, secuenciador, grabación, bucles, exportación, atajos y problemas frecuentes. También está en la página de descargas.
+📘 **[Manual de instrucciones y tutorial (PDF)](docs/Manual%20de%20Guitarra%20Ritmica%20Secuencia.pdf)**: instalación, primeros pasos, la guitarra, modo automático y manual, acordes, secuenciador, grabación, bucles, punteo, exportación, atajos y problemas frecuentes. También está en la página de descargas.
 
 ## Cómo se usa
 1. **⤒ Cargar** (o arrastra el archivo). El análisis tarda de unos segundos a un par de minutos.
@@ -32,8 +38,11 @@ Tus análisis y ajustes se guardan en `%APPDATA%\Guitarra Ritmica Secuencia` (Wi
 3. **Manual**: rasguea pasando el ratón por la boca de la guitarra o con **↓ ↑** (Q rasgueado, W apagado,
    E golpe, Mayús = suave). Elige la púa: dedos, fina, media, gruesa o carey.
 4. **Grabar** (reemplazar o añadir), secuenciador por casillas, bucles, patrones, cuantizar y deshacer.
-5. **Exportar**: MIDI, guitarra (WAV 24 bits / MP3 320k), original y mezcla final, en la carpeta que elijas.
-6. **⌂ Inicio** vuelve a la pantalla inicial para empezar con otro archivo; lo analizado queda en «Recientes».
+5. **Punteo**: en la tarjeta «Punteo» pulsa un tramo para ir a él; elige **Rítmica / Punteo / Las dos** en la barra
+   de transporte y exporta el punteo (pista entera sincronizada o trozos, del clon o del original).
+6. **Exportar**: MIDI, guitarra (WAV 24 bits / MP3 320k), punteo, original y mezcla final, en la carpeta que elijas.
+   Todos los audios duran exactamente lo mismo que el original.
+7. **⌂ Inicio** vuelve a la pantalla inicial para empezar con otro archivo; lo analizado queda en «Recientes».
 
 Si un acorde no es correcto, haz clic en él (tabla o línea de tiempo) para cambiarlo.
 

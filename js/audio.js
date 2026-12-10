@@ -112,32 +112,46 @@ class Chain {
     this.eq = ctx.createBiquadFilter(); this.eq.type = "peaking"; this.eq.frequency.value = 220; this.eq.Q.value = 0.9; this.eq.gain.value = -1.5;
     this.gIn.connect(this.eq); this.eq.connect(this.dry); this.eq.connect(this.verb); this.verb.connect(this.wet);
     this.dry.connect(this.gBus); this.wet.connect(this.gBus);
+    // pista de PUNTEO: misma guitarra y misma sala, pero su propio volumen y sus propias cuerdas
+    this.pBus = ctx.createGain(); this.pBus.connect(this.master);
+    this.pIn = ctx.createGain();
+    this.pEq = ctx.createBiquadFilter(); this.pEq.type = "peaking"; this.pEq.frequency.value = 220; this.pEq.Q.value = 0.9; this.pEq.gain.value = -1.5;
+    this.pDry = ctx.createGain(); this.pWet = ctx.createGain();
+    this.pVerb = ctx.createConvolver(); this.pVerb.buffer = this.verb.buffer;
+    this.pIn.connect(this.pEq); this.pEq.connect(this.pDry); this.pEq.connect(this.pVerb); this.pVerb.connect(this.pWet);
+    this.pDry.connect(this.pBus); this.pWet.connect(this.pBus);
     this.setRoom(opts.room ?? 0.12);
     this.voices = Array(6).fill(null);
+    this.voicesP = Array(6).fill(null);
   }
-  setRoom(v) { this.wet.gain.value = v; this.dry.gain.value = 1 - v * 0.3; }
-  choke(s, when, fast) {
-    const v = this.voices[s];
+  setRoom(v) {
+    this.wet.gain.value = v; this.dry.gain.value = 1 - v * 0.3;
+    if (this.pWet) { this.pWet.gain.value = v; this.pDry.gain.value = 1 - v * 0.3; }
+  }
+  choke(s, when, fast, lane = "g") {
+    const vs = lane === "p" ? this.voicesP : this.voices;
+    const v = vs[s];
     if (!v) return;
     try {
       v.g.gain.cancelScheduledValues(when);
       v.g.gain.setTargetAtTime(0, when, fast ? 0.006 : 0.014);
       v.src.stop(when + 0.12);
     } catch (e) { /* ya parada */ }
-    this.voices[s] = null;
+    vs[s] = null;
   }
   // una cuerda: muestra real, ganancia y color según la fuerza y dónde se pulsa
-  note(when, s, pitch, vel, bright = 0.6, muted = false, dur = null) {
+  note(when, s, pitch, vel, bright = 0.6, muted = false, dur = null, lane = "g") {
     const ctx = this.ctx, pk = this.inst.pick(pitch);
     if (!pk) return;
-    this.choke(s, when, true);
+    const dest = lane === "p" ? this.pIn : this.gIn;
+    this.choke(s, when, true, lane);
     const src = ctx.createBufferSource(); src.buffer = pk.buf; src.playbackRate.value = pk.rate * (1 + (Math.random() - 0.5) * 0.0012);
     const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.Q.value = 0.55;
     const v = Math.max(0.03, Math.min(1, vel * STYLE.velocity));
     const pk2 = PICK[STYLE.pick] || PICK.dedos;
     bright = Math.min(1, bright + pk2.bright);
     f.frequency.value = Math.min(19000, 1400 + 17000 * Math.pow(v, 0.8) * (0.35 + 0.65 * bright));
-    if (pk2.click && !muted) this.click(when, s, v * pk2.click);
+    if (pk2.click && !muted) this.click(when, s, v * pk2.click, dest);
     const g = ctx.createGain();
     const amp = Math.pow(v, 1.5) * 0.55 * (1 + (Math.random() - 0.5) * 0.06);
     g.gain.setValueAtTime(amp, when);
@@ -152,13 +166,13 @@ class Chain {
     }
     const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
     src.connect(f); f.connect(g);
-    if (pan) { pan.pan.value = (s - 2.5) * 0.05; g.connect(pan); pan.connect(this.gIn); } else g.connect(this.gIn);
+    if (pan) { pan.pan.value = (s - 2.5) * 0.05; g.connect(pan); pan.connect(dest); } else g.connect(dest);
     src.start(when);
     src.stop(when + (muted ? 0.25 : Math.min(pk.buf.duration / pk.rate, dur ? dur + 0.6 : 99)));
-    this.voices[s] = { src, g };
+    (lane === "p" ? this.voicesP : this.voices)[s] = { src, g };
   }
   // el roce de la púa contra la cuerda: ruido corto y agudo
-  click(when, s, amt) {
+  click(when, s, amt, dest = this.gIn) {
     const ctx = this.ctx, sr = ctx.sampleRate;
     if (!this._clickBuf) {
       const n = Math.floor(sr * 0.012), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0);
@@ -168,7 +182,7 @@ class Chain {
     const src = ctx.createBufferSource(); src.buffer = this._clickBuf;
     const f = ctx.createBiquadFilter(); f.type = "highpass"; f.frequency.value = 2500 + s * 500;
     const g = ctx.createGain(); g.gain.value = amt * 0.5;
-    src.connect(f); f.connect(g); g.connect(this.gIn); src.start(when);
+    src.connect(f); f.connect(g); g.connect(dest); src.start(when);
   }
   // golpe en el golpeador (percusión flamenca): ruido seco + cuerpo grave
   golpe(when, vel) {
@@ -183,7 +197,7 @@ class Chain {
     const g = ctx.createGain(); g.gain.value = 0.55 * Math.pow(Math.max(0.1, vel), 1.2);
     src.connect(f); f.connect(g); g.connect(this.gIn); src.start(when);
   }
-  silenceAll(when) { for (let s = 0; s < 6; s++) this.choke(s, when, false); }
+  silenceAll(when) { for (let s = 0; s < 6; s++) { this.choke(s, when, false); this.choke(s, when, false, "p"); } }
 }
 
 // ---------------------------------------------------------------- mezcla rápida para exportar
@@ -281,6 +295,41 @@ function placePitch(p, ch) {
     if (!best || cost < best.cost) best = { s, fret: f, cost };
   }
   return best;
+}
+
+// PUNTEO: notas del original -> golpes por cuerda, con la digitación que haría un guitarrista:
+// la mano se mueve lo menos posible, las notas a la vez van en cuerdas distintas y no se pisa una
+// cuerda que todavía tiene que sonar. Cada nota conserva su instante, su duración y su fuerza reales.
+function fingerLine(notes) {
+  const sorted = notes.slice().sort((a, b) => a.start - b.start || b.pitch - a.pitch);
+  const out = [], ringing = Array(6).fill(null);
+  let hand = null;
+  for (let i = 0; i < sorted.length;) {
+    let j = i; while (j + 1 < sorted.length && sorted[j + 1].start - sorted[i].start < 0.03) j++;
+    const group = sorted.slice(i, j + 1).sort((a, b) => b.pitch - a.pitch);
+    const used = new Set();
+    for (const n of group) {
+      let best = null;
+      for (let s = 0; s < 6; s++) {
+        const fret = n.pitch - STR_MIDI[s];
+        if (fret < 0 || fret > 17 || used.has(s)) continue;
+        let cost = hand == null ? (fret === 0 ? 0 : 0.4 + fret * 0.12) : (fret === 0 ? 0.35 : Math.abs(fret - hand));
+        if (fret > 12) cost += 0.6;
+        const r = ringing[s];
+        if (r && r.end > n.start + 0.04 && r.pitch !== n.pitch) cost += 2.5;     // cortaría una nota que suena
+        if (!best || cost < best.cost) best = { s, fret, cost };
+      }
+      if (!best) continue;                           // no cabe en la guitarra: no se inventa
+      used.add(best.s);
+      if (best.fret > 0) hand = hand == null ? best.fret : 0.4 * hand + 0.6 * best.fret;
+      ringing[best.s] = n;
+      const x = Math.max(0, Math.min(1, ((n.vel ?? 80) - 40) / 85));
+      out.push({ t: n.start, s: best.s, pitch: n.pitch, fret: best.fret, vel: 0.3 + 0.7 * x, bright: 0.45 + 0.35 * x,
+        dur: Math.max(0.06, n.end - n.start), kind: "N", punteo: true });
+    }
+    i = j + 1;
+  }
+  return out.sort((a, b) => a.t - b.t);
 }
 
 // Devuelve [{t, s, pitch, vel, bright, muted, golpe, fret, kind, ev}] ordenados por tiempo.
@@ -427,4 +476,4 @@ function buildMidi(hits, chords, bpm, meter, name) {
   return midiFile([t0, t1, t2], ppq);
 }
 
-window.AudioEngine = { mixHits, STYLE, PICK, FlamencoGuitar, Chain, expandEvent, placePitch, encodeWav, buildMidi, STR_MIDI };
+window.AudioEngine = { fingerLine, mixHits, STYLE, PICK, FlamencoGuitar, Chain, expandEvent, placePitch, encodeWav, buildMidi, STR_MIDI };

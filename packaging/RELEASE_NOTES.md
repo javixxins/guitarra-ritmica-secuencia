@@ -1,3 +1,13 @@
+## Novedades de la 1.1
+
+- **Punteo**: detecta los tramos sin guitarra rítmica (falsetas, melodías, picados) y los clona nota a nota en una
+  pista aparte con volumen, M y S. Cada nota se verifica en el espectro y suena en su instante, fuerza y duración reales.
+- **Rítmica · Punteo · Las dos**: elige qué guitarra suena y qué guarda «Exportar todo».
+- **Exportar el punteo** a MIDI, WAV y MP3: la pista entera (misma duración que el original, alineada con él) o un
+  archivo por tramo, del clon o del audio original recortado.
+- Todos los audios exportados duran ahora exactamente lo mismo que el original.
+- Manual actualizado (capítulo 14, «Punteo») con portada nueva.
+
 ## Descargas
 
 | Sistema | Archivo |

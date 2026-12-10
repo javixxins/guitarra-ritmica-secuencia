@@ -15,7 +15,8 @@ const S = {
   id: null, meta: null, data: null, segs: [], beats: [], downbeats: [], sug: [], rec: [], take: null,
   capo: 0, capoMode: "auto", mode: "auto", touch: "hover", recMode: "replace",
   playing: false, pos: 0, songStart: 0, nextSched: 0, recording: false, recStart: 0,
-  loop: false, sel: null, undo: [], folder: "", vol: { g: 1, o: 0.8, m: 0.9 }, mute: { g: false, o: false }, solo: { g: false, o: false },
+  loop: false, sel: null, undo: [], folder: "", vol: { g: 1, o: 0.8, m: 0.9, p: 1 }, mute: { g: false, o: false, p: false }, solo: { g: false, o: false, p: false },
+  punteo: null, pHits: [], sugF: null, part: localStorage.getItem("grs:part") || "ambas", pQuiet: true,
   tlStart: 0, pps: 90, peaks: null, origBuffer: null, video: false, room: 0.12,
 };
 let ctx, inst, chain, src = null, visQ = [];
@@ -52,7 +53,10 @@ function beatToTime(x) {
   const k = Math.floor(x); return b[k] + (x - k) * (b[k + 1] - b[k]);
 }
 const duration = () => S.data ? S.data.duration : 0;
-const activeEvents = () => S.mode === "auto" ? S.sug : S.rec;
+const activeEvents = () => S.mode === "auto" ? (S.pQuiet && S.sugF ? S.sugF : S.sug) : S.rec;
+// Rítmica / Punteo / Las dos: qué guitarra suena y se exporta
+const partOn = k => k === "g" ? S.part !== "punteo" : k === "p" ? S.part !== "ritmica" : true;
+const inPunteo = t => !!(S.punteo && S.punteo.regions.some(r => t >= r.start - 0.02 && t < r.end));
 
 // ---------------------------------------------------------------- audio
 function ensureAudio() {
@@ -70,9 +74,10 @@ let instStatus = "";
 function chipInst(s) { instStatus = s; renderChips(); }
 function applyGains() {
   if (!chain) return;
-  const anySolo = S.solo.g || S.solo.o;
-  const on = k => !S.mute[k] && (!anySolo || S.solo[k]);
+  const anySolo = S.solo.g || S.solo.o || S.solo.p;
+  const on = k => !S.mute[k] && (!anySolo || S.solo[k]) && partOn(k);
   chain.gBus.gain.setTargetAtTime(on("g") ? S.vol.g : 0, ctx.currentTime, 0.02);
+  chain.pBus.gain.setTargetAtTime(on("p") ? S.vol.p : 0, ctx.currentTime, 0.02);
   chain.oBus.gain.setTargetAtTime(on("o") ? S.vol.o : 0, ctx.currentTime, 0.02);
   chain.master.gain.setTargetAtTime(S.vol.m, ctx.currentTime, 0.02);
 }
@@ -108,11 +113,15 @@ function schedule() {
   const t = now(), horizon = t + 0.2;
   if (S.loop && S.sel && t >= S.sel.b) { seek(S.sel.a); return; }
   if (t >= duration()) { pause(); S.pos = 0; return; }
-  const evs = activeEvents();
+  const evs = S.part === "punteo" && S.mode === "auto" ? [] : activeEvents();
   for (let i = lowerBound(evs, S.nextSched); i < evs.length && evs[i].t < horizon; i++) {
     const e = evs[i];
     if (S.recording && S.recMode === "replace" && S.mode === "manual" && e.t >= S.recStart) continue;
     playEvent(e, S.songStart);
+  }
+  if (partOn("p")) {
+    const ph = S.pHits;
+    for (let i = lowerBound(ph, S.nextSched); i < ph.length && ph[i].t < horizon; i++) playPHit(ph[i], S.songStart);
   }
   S.nextSched = horizon;
 }
@@ -131,6 +140,63 @@ function playEvent(e, songStart, live = false) {
   visQ.push({ at: Math.max(first, ctx.currentTime), fx: { kind: e.kind, dir, acc: e.acc ?? 0.7, len: Math.max(0.03, len) } });
   return hits;
 }
+
+// una nota del punteo clonado: su instante, su fuerza y su duración reales, por su propio bus
+function playPHit(h, songStart) {
+  const at = songStart + h.t;
+  if (at < ctx.currentTime - 0.02) return;
+  const when = Math.max(at, ctx.currentTime);
+  chain.note(when, h.s, h.pitch, h.vel, h.bright, false, h.dur, "p");
+  visQ.push({ at: when, h });
+}
+
+// ---------------------------------------------------------------- punteo
+function setPunteo(p) {
+  S.punteo = p && !p.error ? p : null;
+  S.pHits = S.punteo ? fingerLine(S.punteo.notes) : [];
+  S.pRange = S.pHits.length ? [Math.min(...S.pHits.map(h => h.pitch)), Math.max(...S.pHits.map(h => h.pitch))] : [40, 88];
+  S.sugF = S.punteo && S.punteo.regions.length ? S.sug.filter(e => !inPunteo(e.t)) : null;
+  renderPunteoUI(); renderChips();
+}
+async function loadPunteo(force = false) {
+  const id = S.id; if (!id) return;
+  $("pStatus").textContent = force ? "Volviendo a buscar los punteos…" : "Buscando los tramos de punteo…";
+  $("pRedo").disabled = true;
+  try {
+    const r = await (await fetch(`/api/punteo/${id}`, { method: force ? "POST" : "GET" })).json();
+    if (S.id !== id) return;
+    if (r.error) { $("pStatus").textContent = r.error; return; }
+    setPunteo(r);
+    if (force) toast(S.punteo.regions.length ? `Punteo: ${S.punteo.regions.length} tramos, ${S.pHits.length} notas` : "No hay tramos de sólo punteo");
+  } catch (e) { $("pStatus").textContent = "No se pudo detectar el punteo: " + e.message; }
+  finally { $("pRedo").disabled = false; }
+}
+const fmtFile = t => { const m = Math.floor(t / 60), s = Math.floor(t - m * 60); return `${m}m${String(s).padStart(2, "0")}s`; };
+function renderPunteoUI() {
+  const p = S.punteo, regs = p ? p.regions : [];
+  if (!p) { $("pRegs").innerHTML = ""; $("pInfo").textContent = "Tramos sin guitarra rítmica: sólo las notas que suenan"; return; }
+  const secs = regs.reduce((a, r) => a + r.end - r.start, 0);
+  $("pStatus").innerHTML = regs.length
+    ? `<b>${regs.length}</b> ${regs.length === 1 ? "tramo" : "tramos"} de sólo punteo · <b>${S.pHits.length}</b> notas · ${secs.toFixed(1)} s. Cada nota está comprobada en el espectro (sin armónicos, colas ni bajos fantasma) y suena en su instante exacto, con su fuerza y su duración. Pulsa un tramo para ir a él y seleccionarlo.`
+    : "No hay tramos de sólo punteo: en esta canción la guitarra rasguea (o acompaña con acordes) todo el rato.";
+  $("pInfo").textContent = regs.length ? `${regs.length} tramos · ${S.pHits.length} notas sin guitarra rítmica` : "Sin tramos de sólo punteo en esta canción";
+  $("pRegs").innerHTML = regs.map((r, i) => `<button data-i="${i}" title="Ir al tramo y seleccionarlo">▶ ${fmt(r.start)} – ${fmt(r.end)} · ${r.notes} notas</button>`).join("");
+}
+$("pRegs").onclick = e => {
+  const b = e.target.closest("button"); if (!b || !S.punteo) return;
+  const r = S.punteo.regions[+b.dataset.i];
+  S.sel = { a: r.start, b: r.end }; updateSelInfo();
+  const vd = tl.getBoundingClientRect().width / S.pps; S.tlStart = Math.max(0, r.start - vd * 0.1);
+  seek(r.start);
+};
+$("pRedo").onclick = () => loadPunteo(true);
+$("pQuiet").onchange = () => { S.pQuiet = $("pQuiet").checked; };
+function setPart(p) {
+  S.part = p; localStorage.setItem("grs:part", p);
+  document.querySelectorAll("#partSeg button").forEach(b => b.classList.toggle("on", b.dataset.p === p));
+  applyGains();
+}
+document.querySelectorAll("#partSeg button").forEach(b => b.onclick = () => setPart(b.dataset.p));
 
 // ---------------------------------------------------------------- tocar a mano
 let last = null, openStroke = null;
@@ -339,6 +405,8 @@ async function openSession(id, data, meta) {
   $("songName").textContent = meta.name;
   fillCapo(); renderChips(); renderSequence(); refreshRecent();
   localStorage.setItem("grs:last", id);
+  if (data.punteo) setPunteo(data.punteo); else setPunteo(null);
+  loadPunteo();
   toast(`Listo: ${S.segs.filter(s => s.root != null).length} tramos de acordes, ${S.sug.length} golpes de mano derecha`);
 }
 async function refreshRecent() {
@@ -448,6 +516,7 @@ function renderChips() {
     c.push(`Tono <b>${d.key.name}</b>`, `Tempo <b>${Math.round(d.tempo)} BPM</b>`, `Compás <b>${d.meter}/4</b>`, `Cejilla <b>${S.capo || "no"}</b>`,
       `Acordes verificados <b>${Math.round((d.verified_ratio ?? 1) * 100)} %</b>`);
   }
+  if (S.punteo) c.push(`Punteo <b>${S.punteo.regions.length ? S.punteo.regions.length + " tramos" : "no hay"}</b>`);
   if (instStatus) c.push(`Guitarra <b>${instStatus}</b>`);
   $("chips").innerHTML = c.map(x => `<span class="chip">${x}</span>`).join("");
 }
@@ -514,7 +583,7 @@ function renderSequence() {
 
 // ---------------------------------------------------------------- línea de tiempo
 const tl = $("timeline"), tctx = tl.getContext("2d");
-const LANES = { ruler: [0, 18], chords: [18, 70], sug: [70, 118], rec: [118, 166], wave: [166, 228] };
+const LANES = { ruler: [0, 18], chords: [18, 70], sug: [70, 118], rec: [118, 166], punteo: [166, 216], wave: [216, 278] };
 const KCOL = { D: "#ffbe5a", U: "#7cd3ff", R: "#ff7a55", X: "#cfcfcf", P: "#c5e88a", N: "#9fe0ff", G: "#ffe39a" };
 function tlSize() { const r = tl.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1); if (tl.width !== Math.round(r.width * dpr)) { tl.width = Math.round(r.width * dpr); tl.height = Math.round(r.height * dpr); } return { w: r.width, h: r.height, dpr }; }
 function drawGlyph(c, kind, x, yc, acc, alpha = 1) {
@@ -540,7 +609,7 @@ function drawTimeline() {
   if (S.playing && (t > S.tlStart + viewDur * 0.82 || t < S.tlStart)) S.tlStart = Math.max(0, t - viewDur * 0.2);
   const X = tt => (tt - S.tlStart) * S.pps, T0 = S.tlStart, T1 = S.tlStart + viewDur;
   // carriles
-  const laneNames = { chords: "Acordes", sug: "Ritmo sugerido (clon)", rec: "Mi grabación", wave: "Original" };
+  const laneNames = { chords: "Acordes", sug: "Ritmo sugerido (clon)", rec: "Mi grabación", punteo: "Punteo (clon)", wave: "Original" };
   for (const [k, [a, b]] of Object.entries(LANES)) {
     if (k === "ruler") continue;
     c.fillStyle = (k === "sug" && S.mode === "auto") || (k === "rec" && S.mode === "manual") ? "#1f1610" : "#18110c"; c.fillRect(0, a, w, b - a - 1);
@@ -576,7 +645,24 @@ function drawTimeline() {
     const [a, b] = LANES[k], yc = (a + b) / 2;
     for (let i = lowerBound(evs, T0 - 0.1); i < evs.length && evs[i].t <= T1; i++) {
       const e = evs[i];
-      drawGlyph(c, e.kind, X(e.t), yc, e.acc ?? 0.7, e.chord_ok === false && "DURX".includes(e.kind) ? 0.3 : 1);
+      const quiet = k === "sug" && S.pQuiet && S.sugF && inPunteo(e.t);
+      drawGlyph(c, e.kind, X(e.t), yc, e.acc ?? 0.7, quiet ? 0.15 : e.chord_ok === false && "DURX".includes(e.kind) ? 0.3 : 1);
+    }
+  }
+  // punteo: tramos y notas (altura = tono, largo = lo que dura, brillo = fuerza)
+  if (S.punteo) {
+    const [a, b] = LANES.punteo, on = partOn("p") && !S.mute.p;
+    for (const r of S.punteo.regions) {
+      if (r.end < T0 || r.start > T1) continue;
+      c.fillStyle = on ? "rgba(127,196,106,0.13)" : "rgba(127,196,106,0.05)"; c.fillRect(X(r.start), a + 2, X(r.end) - X(r.start), b - a - 4);
+      c.fillStyle = "rgba(127,196,106,0.6)"; c.fillRect(X(r.start), a + 2, 1.5, b - a - 4);
+    }
+    const ph = S.pHits, lo = S.pRange[0] - 1, span = Math.max(8, S.pRange[1] - S.pRange[0] + 2);
+    const py = p => b - 5 - (p - lo) / span * (b - a - 10);
+    for (let i = lowerBound(ph, T0 - 4); i < ph.length && ph[i].t <= T1; i++) {
+      const hh = ph[i]; if (hh.t + hh.dur < T0) continue;
+      c.fillStyle = `rgba(${on ? "170,235,140" : "120,140,110"},${0.35 + 0.65 * hh.vel})`;
+      c.fillRect(X(hh.t), py(hh.pitch) - 1.5, Math.max(2, hh.dur * S.pps), 3);
     }
   }
   // forma de onda
@@ -643,17 +729,19 @@ function exportEvents() {
 }
 function allHits(evs) { const out = []; for (const e of evs) out.push(...expandEvent(e, chordAt)); return out.sort((a, b) => a.t - b.t); }
 const baseName = () => (S.meta ? S.meta.name : "guitarra") + (S.mode === "auto" ? " - clon" : " - mi toque");
-async function render(withGuitar, withOrig) {
+async function render(withGuitar, withOrig, withPunteo = false) {
   const evs = withGuitar ? exportEvents() : [];
   if (withGuitar && !evs) return null;
+  withPunteo = withPunteo && S.pHits.length > 0;
   if (!S.origBuffer && S.pendingOpen) { $("exportMsg").textContent = "Cargando la canción…"; await S.pendingOpen(); }
   if (!S.origBuffer) { toast("La canción aún no está cargada"); return null; }
   while (!inst.ready) { $("exportMsg").textContent = "Cargando las muestras de guitarra…"; await new Promise(r => setTimeout(r, 300)); }
   const len = Math.ceil((duration() + 3) * 44100);
   const oc = new OfflineAudioContext(2, len, 44100);
   const ch = new Chain(oc, inst, { room: S.room });
-  const anySolo = S.solo.g || S.solo.o, on = k => !S.mute[k] && (!anySolo || S.solo[k]);
+  const anySolo = S.solo.g || S.solo.o || S.solo.p, on = k => !S.mute[k] && (!anySolo || S.solo[k]);
   ch.gBus.gain.value = withOrig ? (on("g") ? S.vol.g : 0) : 1;
+  ch.pBus.gain.value = withOrig ? (on("p") ? S.vol.p : 0) : 1;
   ch.oBus.gain.value = withOrig && on("o") ? S.vol.o : 0;
   ch.master.gain.value = withOrig ? S.vol.m : 0.95;
   if (withOrig) { const s = oc.createBufferSource(); s.buffer = S.origBuffer; s.connect(ch.oBus); s.start(0); }
@@ -663,11 +751,17 @@ async function render(withGuitar, withOrig) {
     const gb = oc.createBuffer(2, len, 44100); gb.copyToChannel(L, 0); gb.copyToChannel(R, 1);
     const gs = oc.createBufferSource(); gs.buffer = gb; gs.connect(ch.gIn); gs.start(0);
   }
+  if (withPunteo) {
+    const msg = $("exportMsg");
+    const [L, R] = await mixHits(S.pHits, inst, 44100, len, p => msg.textContent = `Generando el punteo… ${Math.round(p * 100)} %`);
+    const pb = oc.createBuffer(2, len, 44100); pb.copyToChannel(L, 0); pb.copyToChannel(R, 1);
+    const ps = oc.createBufferSource(); ps.buffer = pb; ps.connect(ch.pIn); ps.start(0);
+  }
   $("exportMsg").textContent = withOrig ? "Mezclando con el original…" : "Aplicando la sala…";
   const buf = await oc.startRendering();
   $("exportMsg").textContent = "Codificando el WAV…";
   await new Promise(r => setTimeout(r, 0));
-  return encodeWav(trimTail(buf), 24, !withOrig);
+  return encodeWav(exactLength(buf), 24, !withOrig);
 }
 function trimTail(buf) {
   let end = buf.length; const d = buf.getChannelData(0);
@@ -694,7 +788,7 @@ async function save(files, mp3Keys = [], dropWav = []) {
 }
 $("exportMsg").onclick = e => { const a = e.target.closest("a"); if (a) { e.preventDefault(); fetch("/api/reveal", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: a.dataset.p }) }); } };
 let exporting = false;
-const EXP_BTNS = ["expMidi", "expGwav", "expGmp3", "expMwav", "expMmp3", "expAll"];
+const EXP_BTNS = ["expMidi", "expGwav", "expGmp3", "expMwav", "expMmp3", "expAll", "expPmidi", "expPwav", "expPmp3"];
 const guard = fn => async () => {
   if (!S.data) return toast("Carga primero una canción");
   if (exporting) return toast("Ya hay una exportación en marcha");
@@ -703,15 +797,103 @@ const guard = fn => async () => {
   try { await fn(); } catch (e) { console.error(e); $("exportMsg").textContent = "Error: " + e.message; toast("Error: " + e.message); }
   finally { exporting = false; EXP_BTNS.forEach(id => $(id).disabled = false); console.log("exportación", Math.round(performance.now() - t0), "ms"); }
 };
+// ---- punteo: la pista entera o un archivo por tramo; del clon (notas limpias) o del original recortado
+const pName = () => (S.meta ? S.meta.name : "guitarra") + " - punteo";
+function needPunteo() {
+  if (!S.punteo) { toast("Todavía se está buscando el punteo…"); return false; }
+  if (!S.pHits.length) { toast("En esta canción no hay tramos de sólo punteo"); return false; }
+  return true;
+}
+function sliceBuf(buf, a, b) {
+  const sr = buf.sampleRate, i0 = Math.max(0, Math.floor(a * sr)), i1 = Math.min(buf.length, Math.ceil(b * sr)), n = Math.max(1, i1 - i0);
+  const out = new AudioBuffer({ length: n, numberOfChannels: buf.numberOfChannels, sampleRate: sr });
+  const f = Math.min(Math.floor(0.004 * sr), n >> 1);
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const d = buf.getChannelData(c).slice(i0, i1);
+    for (let k = 0; k < f; k++) { d[k] *= k / f; d[n - 1 - k] *= k / f; }
+    out.copyToChannel(d, c);
+  }
+  return out;
+}
+async function punteoBuffer(source) {
+  if (!S.origBuffer && S.pendingOpen) { $("exportMsg").textContent = "Cargando la canción…"; await S.pendingOpen(); }
+  if (source === "orig") {
+    // el original sólo donde hay punteo (fundidos cortos en los bordes)
+    const b = S.origBuffer, sr = b.sampleRate, out = new AudioBuffer({ length: b.length, numberOfChannels: b.numberOfChannels, sampleRate: sr });
+    const gate = new Float32Array(b.length);
+    for (const r of S.punteo.regions) {
+      const a = Math.floor((r.start - 0.015) * sr), z = Math.floor(r.end * sr), fi = Math.floor(0.015 * sr), fo = Math.floor(0.12 * sr);
+      for (let i = Math.max(0, a); i < Math.min(b.length, z + fo); i++) gate[i] = Math.max(gate[i], i < a + fi ? (i - a) / fi : i < z ? 1 : 1 - (i - z) / fo);
+    }
+    for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c).slice(); for (let i = 0; i < d.length; i++) d[i] *= gate[i]; out.copyToChannel(d, c); }
+    return out;
+  }
+  while (!inst.ready) { $("exportMsg").textContent = "Cargando las muestras de guitarra…"; await new Promise(r => setTimeout(r, 300)); }
+  const len = Math.ceil((duration() + 3) * 44100), oc = new OfflineAudioContext(2, len, 44100);
+  const ch = new Chain(oc, inst, { room: S.room });
+  ch.gBus.gain.value = 0; ch.oBus.gain.value = 0; ch.pBus.gain.value = 1; ch.master.gain.value = 0.95;
+  const msg = $("exportMsg");
+  const [L, R] = await mixHits(S.pHits, inst, 44100, len, p => msg.textContent = `Generando el punteo… ${Math.round(p * 100)} %`);
+  const pb = oc.createBuffer(2, len, 44100); pb.copyToChannel(L, 0); pb.copyToChannel(R, 1);
+  const ps = oc.createBufferSource(); ps.buffer = pb; ps.connect(ch.pIn); ps.start(0);
+  msg.textContent = "Aplicando la sala…";
+  return exactLength(await oc.startRendering());
+}
+// mismo largo que el original, muestra a muestra (si la última nota sigue sonando, fundido de 30 ms)
+function exactLength(buf) {
+  const n = S.origBuffer.length, sr = buf.sampleRate;
+  const out = new AudioBuffer({ length: n, numberOfChannels: buf.numberOfChannels, sampleRate: sr });
+  const f = Math.min(n, Math.floor(0.03 * sr));
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const d = buf.getChannelData(c).slice(0, n);
+    for (let k = 0; k < f; k++) d[n - 1 - k] *= k / f;
+    out.copyToChannel(d, c);
+  }
+  return out;
+}
+async function punteoAudioFiles() {
+  const pieces = $("pPieces").value === "pieces", src = $("pSource").value, clone = src === "clone";
+  const buf = await punteoBuffer(src), tag = clone ? "" : " (original)";
+  $("exportMsg").textContent = "Codificando…"; await new Promise(r => setTimeout(r, 0));
+  if (!pieces) return [["punteo", encodeWav(buf, 24, clone), pName() + tag + ".wav"]];
+  return S.punteo.regions.map((r, i) => [`punteo${i + 1}`,
+    encodeWav(sliceBuf(buf, Math.max(0, r.start - 0.03), r.end + (clone ? 0.9 : 0.12)), 24, clone),
+    `${pName()} ${String(i + 1).padStart(2, "0")} - ${fmtFile(r.start)}${tag}.wav`]);
+}
+function punteoMidiFiles() {
+  const regs = S.punteo.regions, bpm = S.data.tempo, meter = S.data.meter;
+  if ($("pPieces").value !== "pieces") {
+    const marks = regs.map((r, i) => ({ start: r.start, name: `Punteo ${i + 1}` }));
+    marks.push({ start: duration(), name: "Fin" });          // el MIDI dura lo mismo que la canción
+    return [["punteomidi", buildMidi(S.pHits.map(h => ({ ...h })), marks, bpm, meter, pName()), pName() + ".mid"]];
+  }
+  return regs.map((r, i) => {
+    const hs = S.pHits.filter(h => h.t >= r.start - 0.03 && h.t < r.end).map(h => ({ ...h, t: h.t - r.start + 0.02 }));
+    return [`punteomidi${i + 1}`, buildMidi(hs, [], bpm, meter, `${pName()} ${i + 1}`), `${pName()} ${String(i + 1).padStart(2, "0")} - ${fmtFile(r.start)}.mid`];
+  });
+}
+$("expPmidi").onclick = guard(async () => { if (needPunteo()) await save(punteoMidiFiles()); });
+$("expPwav").onclick = guard(async () => { if (!needPunteo()) return; await save(await punteoAudioFiles()); });
+$("expPmp3").onclick = guard(async () => { if (!needPunteo()) return; const f = await punteoAudioFiles(), k = f.map(x => x[0]); await save(f, k, k); });
+
 $("expMidi").onclick = guard(async () => { const b = midiBlob(); if (b) await save([["midi", b, baseName() + ".mid"]]); });
 $("expGwav").onclick = guard(async () => { const b = await render(true, false); if (b) await save([["guitarra", b, baseName() + " (guitarra).wav"]]); });
 $("expGmp3").onclick = guard(async () => { const b = await render(true, false); if (b) await save([["guitarra", b, baseName() + " (guitarra).wav"]], ["guitarra"], ["guitarra"]); });
-$("expMwav").onclick = guard(async () => { const b = await render(true, true); if (b) await save([["mezcla", b, baseName() + " (mezcla).wav"]]); });
-$("expMmp3").onclick = guard(async () => { const b = await render(true, true); if (b) await save([["mezcla", b, baseName() + " (mezcla).wav"]], ["mezcla"], ["mezcla"]); });
+const mix = () => render(S.part !== "punteo", true, S.part !== "ritmica");
+$("expMwav").onclick = guard(async () => { const b = await mix(); if (b) await save([["mezcla", b, baseName() + " (mezcla).wav"]]); });
+$("expMmp3").onclick = guard(async () => { const b = await mix(); if (b) await save([["mezcla", b, baseName() + " (mezcla).wav"]], ["mezcla"], ["mezcla"]); });
 $("expAll").onclick = guard(async () => {
-  const m = midiBlob(); if (!m) return;
-  const g = await render(true, false), x = await render(true, true);
-  await save([["midi", m, baseName() + ".mid"], ["guitarra", g, baseName() + " (guitarra).wav"], ["mezcla", x, baseName() + " (mezcla).wav"]], ["guitarra", "mezcla"]);
+  const files = [], mp3 = [];
+  if (S.part !== "punteo") {
+    const m = midiBlob(); if (!m) return;
+    files.push(["midi", m, baseName() + ".mid"], ["guitarra", await render(true, false), baseName() + " (guitarra).wav"]); mp3.push("guitarra");
+  }
+  if (S.part !== "ritmica" && S.pHits.length) {
+    files.push(...punteoMidiFiles());
+    for (const f of await punteoAudioFiles()) { files.push(f); mp3.push(f[0]); }
+  } else if (S.part === "punteo") { needPunteo(); return; }
+  const x = await mix(); if (x) { files.push(["mezcla", x, baseName() + " (mezcla).wav"]); mp3.push("mezcla"); }
+  await save(files, mp3);
 });
 
 // ---------------------------------------------------------------- controles
@@ -729,7 +911,7 @@ function setMode(m) {
 document.querySelectorAll("#modeSeg button").forEach(b => b.onclick = () => setMode(b.dataset.m));
 document.querySelectorAll("#touchSeg button").forEach(b => b.onclick = () => { S.touch = b.dataset.t; document.querySelectorAll("#touchSeg button").forEach(x => x.classList.toggle("on", x === b)); });
 document.querySelectorAll("#recSeg button").forEach(b => b.onclick = () => { S.recMode = b.dataset.r; document.querySelectorAll("#recSeg button").forEach(x => x.classList.toggle("on", x === b)); });
-[["volG", "g"], ["volO", "o"], ["volM", "m"]].forEach(([id, k]) => $(id).oninput = () => { S.vol[k] = +$(id).value; applyGains(); });
+[["volG", "g"], ["volO", "o"], ["volM", "m"], ["volP", "p"]].forEach(([id, k]) => $(id).oninput = () => { S.vol[k] = +$(id).value; applyGains(); });
 document.querySelectorAll("[data-mute]").forEach(b => b.onclick = () => { const k = b.dataset.mute; S.mute[k] = !S.mute[k]; b.classList.toggle("on", S.mute[k]); applyGains(); });
 document.querySelectorAll("[data-solo]").forEach(b => b.onclick = () => { const k = b.dataset.solo; S.solo[k] = !S.solo[k]; b.classList.toggle("on", S.solo[k]); applyGains(); });
 $("loopFill").onclick = () => loopRepeat(null);
@@ -802,7 +984,7 @@ function frame() {
     S.folder = cfg.last_folder || ""; $("folder").textContent = S.folder || "—";
     if (!cfg.samples) instStatus = "sin muestras: sonido sintetizado";
   } catch (e) {}
-  renderChips(); refreshRecent();
+  renderChips(); refreshRecent(); setPart(S.part);
   document.addEventListener("pointerdown", ensureAudio, { once: true });
   document.addEventListener("keydown", ensureAudio, { once: true });
   const lastId = localStorage.getItem("grs:last");
@@ -821,6 +1003,8 @@ async function openSessionDeferred(id, data, meta) {
   S.pendingOpen = go;
   S.data = data; S.segs = data.segments; S.beats = data.beats; S.downbeats = data.downbeats; S.sug = data.strokes.slice().sort((a, b) => a.t - b.t); S.capo = data.capo; S.meta = meta; S.id = id;
   loadLocal(); renderChips(); renderSequence(); fillCapo();
+  if (data.punteo) setPunteo(data.punteo);
+  loadPunteo();
   drop.classList.add("hidden"); $("songName").textContent = meta.name;
   toast("Última canción abierta. Pulsa en cualquier sitio para activar el sonido.", 5000);
   document.addEventListener("pointerdown", () => go(), { once: true });
