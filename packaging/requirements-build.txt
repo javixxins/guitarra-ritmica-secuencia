@@ -1,0 +1,23 @@
+# Dependencias para compilar los instalables (Windows y Mac, Python 3.10).
+# basic-pitch se instala aparte con --no-deps para no arrastrar TensorFlow/CoreML:
+# en el paquete la red de notas va con ONNX Runtime en los dos sistemas.
+numpy==2.0.2
+scipy==1.15.3
+librosa==0.11.0
+resampy==0.4.2
+llvmlite==0.43.0
+numba==0.60.0
+soundfile>=0.12
+soxr>=0.3
+audioread>=3.0
+flask>=3.0
+setuptools<81
+mido>=1.3
+imageio-ffmpeg>=0.5
+pillow>=10.0
+mir_eval>=0.6
+pretty_midi>=0.2.9
+scikit-learn>=1.3
+typing_extensions
+onnxruntime>=1.17,<1.21
+pyinstaller>=6.10

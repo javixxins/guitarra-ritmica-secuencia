@@ -1,0 +1,59 @@
+# Guitarra Rítmica Secuencia
+
+Carga un **MP4, MOV, WAV o MP3** de guitarra (mejor un stem). La app detecta los **acordes**, las **notas** y cada
+**golpe de la mano derecha**, los muestra en una **guitarra flamenca** (digitación en el mástil, secuencia de acordes
+encima) y los **clona**: misma armonía, ritmo, dinámica y rasgueo. También puedes tocar tú el ritmo con el ratón o el
+teclado, grabarlo y exportarlo a **MIDI, WAV y MP3**.
+
+## Descargar
+
+Ve a **[Releases](../../releases/latest)** y descarga el instalable de tu sistema:
+
+| Sistema | Archivo |
+|---|---|
+| Windows 10/11 (64 bits) | `…-Windows-Setup.exe` (o `…-Windows-portable.zip`) |
+| Mac Apple Silicon (M1–M4) | `…-Mac-AppleSilicon.dmg` |
+| Mac Intel | `…-Mac-Intel.dmg` |
+
+- **Windows**: si aparece «Windows protegió su PC» → *Más información → Ejecutar de todas formas*.
+- **Mac**: arrastra la app a *Aplicaciones*; la primera vez *clic derecho → Abrir → Abrir* (o *Ajustes del Sistema →
+  Privacidad y seguridad → Abrir igualmente*). La app no está firmada por Apple.
+
+La app arranca un pequeño servidor local (puertos 8960‑8969) y se abre en el navegador. Para cerrarla: **⏻ Salir**.
+Tus análisis y ajustes se guardan en `%APPDATA%\Guitarra Ritmica Secuencia` (Windows) o
+`~/Library/Application Support/Guitarra Ritmica Secuencia` (Mac).
+
+## Cómo se usa
+1. **⤒ Cargar** (o arrastra el archivo). El análisis tarda de unos segundos a un par de minutos.
+2. **Automático**: la guitarra clona el original, con los acordes cambiando al mismo tempo.
+3. **Manual**: rasguea pasando el ratón por la boca de la guitarra o con **↓ ↑** (Q rasgueado, W apagado,
+   E golpe, Mayús = suave). Elige la púa: dedos, fina, media, gruesa o carey.
+4. **Grabar** (reemplazar o añadir), secuenciador por casillas, bucles, patrones, cuantizar y deshacer.
+5. **Exportar**: MIDI, guitarra (WAV 24 bits / MP3 320k), original y mezcla final, en la carpeta que elijas.
+6. **⌂ Inicio** vuelve a la pantalla inicial para empezar con otro archivo; lo analizado queda en «Recientes».
+
+Si un acorde no es correcto, haz clic en él (tabla o línea de tiempo) para cambiarlo.
+
+## Qué hay dentro
+- **Acordes**: basic-pitch (Spotify) + CQT afinado con NNLS, croma de bajos y agudos, HMM con tonalidad (mayor, menor,
+  modos flamencos). 17 tipos: mayor, menor, 7, maj7, m7, 6, m6, 9, 7♭9, add9, m(add9), sus2, sus4, aug, dim, m7♭5, dim7.
+- **Sin inventar**: cada acorde se verifica con el espectro y con la red neuronal; lo que no se confirma queda como
+  dudoso y no suena. Las posturas no añaden notas que no estén en el original.
+- **Mano derecha**: instante de cada golpe (±3 ms), acento, brillo y cuerdas que entran; dirección por el péndulo de la
+  mano sobre la subdivisión real.
+- **Sonido**: guitarra sintetizada incluida. Con **♫ Muestras** puedes usar cualquier instrumento de guitarra en formato
+  DecentSampler (`.dspreset`).
+
+## Desde el código
+Requiere Python 3.10.
+```bash
+python3.10 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python server.py
+```
+Los instalables se compilan con GitHub Actions (`.github/workflows/build.yml`, PyInstaller + Inno Setup + DMG) al
+publicar una etiqueta `v*`.
+
+## Créditos
+Detección de notas: [basic-pitch](https://github.com/spotify/basic-pitch) © Spotify (Apache 2.0).
+Audio: librosa, ffmpeg (vía imageio-ffmpeg), ONNX Runtime.

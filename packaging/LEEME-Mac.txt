@@ -1,0 +1,12 @@
+GUITARRA RÍTMICA SECUENCIA — instalación en Mac
+
+1. Arrastra «Guitarra Ritmica Secuencia» a la carpeta Aplicaciones.
+2. La primera vez, macOS puede decir que no puede comprobar el desarrollador
+   (la app es gratuita y no está firmada por Apple). Para abrirla:
+   - Haz clic derecho (o Control + clic) sobre la app → Abrir → Abrir.
+   - Si no aparece el botón, ve a Ajustes del Sistema → Privacidad y seguridad
+     → baja hasta «Guitarra Ritmica Secuencia» → «Abrir igualmente».
+3. La app se abre en tu navegador. Para cerrarla, pulsa «⏻ Salir» arriba.
+
+Tus análisis y ajustes se guardan en:
+~/Library/Application Support/Guitarra Ritmica Secuencia
