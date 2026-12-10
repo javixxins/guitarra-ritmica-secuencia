@@ -610,6 +610,16 @@ function drawDiagram(cv, v, capo) {
     else { const y = y0 + (f - base + 0.5) * dy; c.beginPath(); c.arc(x, y, 6, 0, 7); c.fillStyle = "#e8a33d"; c.fill(); c.fillStyle = "#2a1505"; c.font = "bold 9px system-ui"; c.fillText(fing[s] || "", x - 2.6, y + 3.2); c.font = "10px system-ui"; }
   }
 }
+// Lleva un elemento a la vista desplazando SOLO su caja con scroll y SOLO en vertical, con suavidad.
+// (scrollIntoView movía también la página entera: eran los «saltos» al cambiar de acorde.)
+function keepVisible(el) {
+  const box = el.closest(".chordcards, .bars, .ctable");
+  if (!box || box.scrollHeight <= box.clientHeight) return;
+  const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop, pad = 6;
+  if (top < box.scrollTop + pad) box.scrollTo({ top: Math.max(0, top - pad), behavior: "smooth" });
+  else if (top + el.offsetHeight > box.scrollTop + box.clientHeight - pad)
+    box.scrollTo({ top: top + el.offsetHeight - box.clientHeight + pad, behavior: "smooth" });
+}
 function renderSequence() {
   const cards = $("chordCards"); cards.innerHTML = "";
   const seen = new Map();
@@ -636,7 +646,8 @@ function renderSequence() {
       }
     }
     const d = document.createElement("div"); d.className = "bar"; d.dataset.a = a; d.dataset.b = b;
-    d.innerHTML = `<small>${k + 1}</small>${names.join(" · ")}`;
+    d.innerHTML = `<small>${k + 1}</small><span>${names.join(" · ")}</span>`;
+    d.title = `Compás ${k + 1}: ${names.join(" · ").replace(/<[^>]+>/g, "")}`;
     d.onclick = () => seek(a);
     bars.appendChild(d);
   }
@@ -1154,8 +1165,8 @@ function frame() {
       const el = $("nowChord");
       el.className = "now" + (s && !s.verified ? " doubt" : "");
       el.innerHTML = s ? `${s.es}${s.root != null && !s.verified ? " ?" : ""}<small>${s.root == null ? "sin acorde" : (s.en + " · " + (s.voicing ? s.voicing.name : "") + (s.verified ? "" : " · dudoso, no suena en automático"))}</small>` : "—";
-      document.querySelectorAll("#ctable tr").forEach(tr => { const on = +tr.dataset.i === i; tr.classList.toggle("cur", on); if (on && S.playing) tr.scrollIntoView({ block: "nearest" }); });
-      document.querySelectorAll(".cc").forEach(c => c.classList.toggle("cur", !!(s && s.voicing) && c.dataset.key === s.label + "|" + s.voicing.frets.join(",")));
+      document.querySelectorAll("#ctable tr").forEach(tr => { const on = +tr.dataset.i === i; tr.classList.toggle("cur", on); if (on && S.playing) keepVisible(tr); });
+      document.querySelectorAll(".cc").forEach(c => { const on = !!(s && s.voicing) && c.dataset.key === s.label + "|" + s.voicing.frets.join(","); c.classList.toggle("cur", on); if (on && S.playing) keepVisible(c); });
     }
     if (nxt) {
       const beatsLeft = Math.max(0, timeToBeat(nxt.start) - timeToBeat(t));
@@ -1168,7 +1179,7 @@ function frame() {
       const ph = ((bi - d0) % meter + meter) % meter;
       $("beats").innerHTML = Array.from({ length: meter }, (_, k) => `<i class="${k === ph ? "on" : ""}${k === 0 ? " first" : ""}"></i>`).join("");
       const bar = S.downbeats.filter(d => d <= t + 1e-3).length - 1;
-      if (bar !== lastBar) { lastBar = bar; document.querySelectorAll(".bar").forEach((b, k) => b.classList.toggle("cur", k === bar)); }
+      if (bar !== lastBar) { lastBar = bar; document.querySelectorAll(".bar").forEach((b, k) => { b.classList.toggle("cur", k === bar); if (k === bar && S.playing) keepVisible(b); }); }
     }
     $("time").textContent = `${fmt(t)} / ${fmt(duration())}`;
     if (S.video && S.playing) { const v = $("video"); if (Math.abs(v.currentTime - t) > 0.15) v.currentTime = t; }

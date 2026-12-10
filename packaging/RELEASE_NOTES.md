@@ -1,4 +1,4 @@
-## Novedades de la 1.1 (1.1.5)
+## Novedades de la 1.1 (1.1.6)
 
 - **Punteo**: detecta los tramos sin guitarra rítmica (falsetas, melodías, picados) y los clona nota a nota en una
   pista aparte con volumen, M y S. Cada nota se verifica en el espectro y suena en su instante, fuerza y duración reales.
@@ -7,7 +7,8 @@
 - **Deshacer y rehacer todo**: ⌘/Ctrl+Z deshace el último cambio (acordes corregidos, cejilla, marcas
   borradas, grabación, patrones, secuenciador); ⌘+Mayús+Z o Ctrl+Y lo rehace.
 - **Maquetación estable**: «Pistas y exportación» es una columna fija bajo la línea de tiempo, alineada a su margen derecho; las
-  posturas se reparten en filas con su propia barra de desplazamiento.
+  posturas y los compases van en filas de tamaño fijo con barra vertical propia, y la página ya no da
+  saltos al cambiar de acorde mientras suena.
 - **Limpiar la línea de tiempo**: clic derecho (o Supr) sobre cualquier golpe o nota → *Eliminar*; también todas las
   marcas de una selección, con deshacer. Lo borrado deja de sonar y de exportarse, y se guarda con la canción.
 - **Rítmica · Punteo · Las dos**: elige qué guitarra suena y qué guarda «Exportar todo».
