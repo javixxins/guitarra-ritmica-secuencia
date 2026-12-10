@@ -144,11 +144,11 @@
     const ri = Math.floor(y / L.rh), k = Math.floor((x - L.lx) / L.cw);
     if (ri < 0 || ri >= ROWS.length || k < 0 || k >= L.steps) return;
     const kind = ROWS[ri][0], sb = sub(), b0 = barStartBeat(SQ.bar0);
+    pushUndo("cambio en el secuenciador");
     if (S.mode !== "manual") {
       setMode("manual");
       if (!S.rec.length) { S.rec = JSON.parse(JSON.stringify(S.sug)); toast("El ritmo sugerido se ha copiado a «Mi grabación» para editarlo"); }
     }
-    pushUndo();
     const stepBeat = b0 + k / sb, t0 = beatToTime(stepBeat), t1 = beatToTime(stepBeat + 1 / sb);
     const hit = S.rec.findIndex(ev => ev.kind === kind && ev.t >= t0 - 0.25 * (t1 - t0) && ev.t < t1 - 0.25 * (t1 - t0));
     if (hit >= 0) S.rec.splice(hit, 1);

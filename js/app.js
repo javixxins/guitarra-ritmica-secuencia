@@ -13,7 +13,7 @@ const QUAL_ES = { maj: "mayor", min: "menor", "7": "séptima", maj7: "maj7", min
 
 const S = {
   id: null, meta: null, data: null, segs: [], beats: [], downbeats: [], sug: [], rec: [], take: null,
-  capo: 0, capoMode: "auto", mode: "auto", touch: "hover", recMode: "replace",
+  capo: 0, capoMode: "auto", redo: [], mode: "auto", touch: "hover", recMode: "replace",
   playing: false, pos: 0, songStart: 0, nextSched: 0, recording: false, recStart: 0,
   loop: false, sel: null, undo: [], folder: "", vol: { g: 1, o: 0.8, m: 0.9, p: 1 }, mute: { g: false, o: false, p: false }, solo: { g: false, o: false, p: false },
   punteo: null, punteoRaw: null, pHits: [], sugF: null, sugAll: [], del: { sug: new Set(), p: new Set() }, hover: null, part: localStorage.getItem("grs:part") || "ambas", pQuiet: true,
@@ -281,7 +281,12 @@ document.addEventListener("keydown", ev => {
 document.addEventListener("keyup", ev => { if (ev.code === "Space") ev.preventDefault(); }, true);
 document.addEventListener("keydown", ev => {
   if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName) && document.activeElement.type !== "range") return;
-  if (ev.metaKey || ev.ctrlKey) { if (ev.key === "z") { doUndo(); ev.preventDefault(); } return; }
+  if (ev.metaKey || ev.ctrlKey) {
+    const k = ev.key.toLowerCase();
+    if (k === "z" && !ev.shiftKey) { doUndo(); ev.preventDefault(); }
+    else if ((k === "z" && ev.shiftKey) || (k === "y" && ev.ctrlKey)) { doRedo(); ev.preventDefault(); }
+    return;
+  }
   const soft = ev.shiftKey ? 0.5 : 0.85;
   switch (ev.code) {
     case "Space": ev.preventDefault(); S.playing ? pause() : play(); break;
@@ -296,13 +301,41 @@ document.addEventListener("keydown", ev => {
 });
 
 // ---------------------------------------------------------------- grabación
-function pushUndo() { S.undo.push(JSON.stringify({ rec: S.rec, dS: [...S.del.sug], dP: [...S.del.p] })); if (S.undo.length > 60) S.undo.shift(); }
+// ---- deshacer / rehacer: una foto de todo lo que se puede cambiar a mano (grabación, borrados,
+// acordes, posturas y cejilla) antes de cada cambio. ⌘/Ctrl+Z deshace, ⌘/Ctrl+Mayús+Z (o Ctrl+Y) rehace.
+function snapshot(label) {
+  return JSON.stringify({
+    label, rec: S.rec, dS: [...S.del.sug], dP: [...S.del.p], capo: S.capo, capoMode: S.capoMode,
+    segs: S.segs.map(x => ({ label: x.label, root: x.root, quality: x.quality, verified: x.verified, es: x.es, en: x.en,
+      checks: x.checks, voicing: x.voicing })),
+  });
+}
+function restore(json) {
+  const st = JSON.parse(json);
+  if (Array.isArray(st)) { S.rec = st; return "cambio"; }
+  S.rec = st.rec; S.del = { sug: new Set(st.dS), p: new Set(st.dP) };
+  if (st.segs && st.segs.length === S.segs.length) {
+    st.segs.forEach((x, i) => Object.assign(S.segs[i], x));
+    S.capo = st.capo; S.capoMode = st.capoMode;
+  }
+  applyDeletions(); fillCapo(); renderChips(); renderSequence(); updateSelInfo();
+  return st.label || "cambio";
+}
+function pushUndo(label = "cambio en mi grabación") {
+  S.undo.push(snapshot(label)); if (S.undo.length > 80) S.undo.shift();
+  S.redo = [];
+}
 function doUndo() {
   if (!S.undo.length) return toast("Nada que deshacer");
-  const st = JSON.parse(S.undo.pop());
-  if (Array.isArray(st)) S.rec = st;
-  else { S.rec = st.rec; S.del = { sug: new Set(st.dS), p: new Set(st.dP) }; applyDeletions(); }
-  saveLocal(); toast("Deshecho");
+  const prev = S.undo.pop(), label = JSON.parse(prev).label || "cambio";
+  S.redo.push(snapshot(label));
+  restore(prev); saveLocal(); toast(`Deshecho: ${label}  ·  ⌘/Ctrl+Mayús+Z para rehacer`);
+}
+function doRedo() {
+  if (!S.redo.length) return toast("Nada que rehacer");
+  const next = S.redo.pop(), label = JSON.parse(next).label || "cambio";
+  S.undo.push(snapshot(label));
+  restore(next); saveLocal(); toast(`Rehecho: ${label}`);
 }
 // ---- marcas borradas a mano (golpes del ritmo sugerido y notas del punteo): se guardan con la canción
 const sKey = e => e.t.toFixed(3) + e.kind;
@@ -315,7 +348,7 @@ function toggleRec() {
   if (!S.data) return;
   if (S.recording) { stopRecording(); return; }
   if (S.mode !== "manual") setMode("manual");
-  pushUndo();
+  pushUndo("grabación");
   S.take = []; S.recording = true; S.recStart = now();
   $("btnRec").classList.add("on"); $("btnRec").textContent = "● Grabando";
   if (!S.playing) play();
@@ -343,7 +376,7 @@ function loopRepeat(times) {
   const Lb = Math.max(1, Math.round(bB - bA));
   const tpl = srcList.filter(e => e.t >= r.a && e.t < r.b).map(e => ({ rb: timeToBeat(e.t) - bA, e }));
   if (!tpl.length) return toast("La selección no tiene golpes en esa pista");
-  pushUndo();
+  pushUndo("bucle");
   const out = [];
   const startK = $("loopSrc").value === "sug" ? 0 : 1;
   for (let k = startK; times == null || k < startK + times; k++) {
@@ -366,7 +399,7 @@ function applyPattern(whole) {
   else { const r = selRange(); if (!r) return; a = r.a; b = r.b; }
   const sub = +$("patSub").value;
   const b0 = Math.round(timeToBeat(a));
-  pushUndo();
+  pushUndo("patrón");
   const out = [];
   for (let i = 0; ; i++) {
     const beat = b0 + i / sub, t = beatToTime(beat);
@@ -382,7 +415,7 @@ function applyPattern(whole) {
 }
 function quantize() {
   if (!S.rec.length) return toast("Tu pista está vacía");
-  pushUndo();
+  pushUndo("cuantizar");
   const sub = +$("patSub").value;
   for (const e of S.rec) e.t = +beatToTime(Math.round(timeToBeat(e.t) * sub) / sub).toFixed(4);
   S.rec.sort((a, b) => a.t - b.t); saveLocal(); toast("Pista cuantizada a la rejilla del original");
@@ -423,7 +456,7 @@ async function openSession(id, data, meta) {
   S.id = id; S.meta = meta; S.data = data;
   S.segs = data.segments; S.beats = data.beats; S.downbeats = data.downbeats;
   S.sug = data.strokes.slice().sort((a, b) => a.t - b.t);
-  S.capo = data.capo; S.rec = []; S.undo = []; S.sel = null; S.pos = 0; S.tlStart = 0;
+  S.capo = data.capo; S.rec = []; S.undo = []; S.redo = []; S.sel = null; S.pos = 0; S.tlStart = 0;
   loadLocal();
   ensureAudio();
   const ab = await (await fetch(`/media/${id}/audio`)).arrayBuffer();
@@ -513,7 +546,7 @@ function fillCapo() {
   sel.innerHTML = '<option value="auto">auto</option>' + Array.from({ length: 8 }, (_, i) => `<option value="${i}">${i === 0 ? "sin cejilla" : "traste " + i}</option>`).join("");
   sel.value = S.capoMode;
 }
-$("capoSel").onchange = () => { S.capoMode = $("capoSel").value; revoice(); };
+$("capoSel").onchange = () => { pushUndo("cejilla"); S.capoMode = $("capoSel").value; revoice(); };
 
 let popSeg = -1;
 function openPop(i, x, y) {
@@ -533,6 +566,7 @@ function openPop(i, x, y) {
 }
 function setSegChord(root, q) {
   const s = S.segs[popSeg]; if (!s) return;
+  pushUndo(`acorde ${s.es} (${fmt(s.start)})`);
   if (root == null) Object.assign(s, { root: null, quality: null, label: "N", voicing: null, verified: false });
   else Object.assign(s, { root, quality: q, label: `${NOTE_SHARP[root]}:${q}`, verified: true, checks: ["corregido a mano"] });
   Object.assign(s, chordName(s.root, s.quality, S.data.key.flats));
@@ -541,7 +575,7 @@ function setSegChord(root, q) {
 $("popAlts").onclick = e => { const b = e.target.closest("button"); if (!b) return; const [r, q] = b.dataset.l.split(":"); setSegChord(NOTE_SHARP.indexOf(r), q); };
 $("popApply").onclick = () => setSegChord(+$("popRoot").value, $("popQual").value);
 $("popNC").onclick = () => setSegChord(null);
-$("popOk").onclick = () => { const s = S.segs[popSeg]; if (s && s.root != null) { s.verified = true; saveLocal(); } $("pop").style.display = "none"; };
+$("popOk").onclick = () => { const s = S.segs[popSeg]; if (s && s.root != null) { pushUndo(`confirmar ${s.es}`); s.verified = true; saveLocal(); renderSequence(); } $("pop").style.display = "none"; };
 $("popClose").onclick = () => $("pop").style.display = "none";
 
 // ---------------------------------------------------------------- vistas: chips, secuencia, compases
@@ -771,7 +805,7 @@ function hitTest(x, y) {
 }
 function deleteMarks(lane, items) {
   if (!items.length) return;
-  pushUndo();
+  pushUndo(items.length === 1 ? "borrar una marca" : `borrar ${items.length} marcas`);
   if (lane === "rec") { const set = new Set(items); S.rec = S.rec.filter(e => !set.has(e)); }
   else if (lane === "sug") { items.forEach(e => S.del.sug.add(sKey(e))); }
   else items.forEach(h => S.del.p.add(nKey(h.src)));
@@ -801,7 +835,7 @@ tl.addEventListener("contextmenu", e => {
     if (inSel.length) opts.push([`✕ Eliminar las ${inSel.length} marcas ${laneName} en la selección`, () => deleteMarks(lane, inSel)]);
   }
   if (lane && lane !== "rec" && (lane === "sug" ? S.del.sug.size : S.del.p.size)) {
-    opts.push([`↺ Recuperar todas las marcas borradas ${laneName}`, () => { pushUndo(); if (lane === "sug") S.del.sug.clear(); else S.del.p.clear(); applyDeletions(); saveLocal(); toast("Marcas recuperadas"); }]);
+    opts.push([`↺ Recuperar todas las marcas borradas ${laneName}`, () => { pushUndo("recuperar marcas"); if (lane === "sug") S.del.sug.clear(); else S.del.p.clear(); applyDeletions(); saveLocal(); toast("Marcas recuperadas"); }]);
   }
   if (!opts.length) { closeCtx(); return; }
   ctxMenu.innerHTML = opts.map(([l], i) => `<button data-i="${i}">${l}</button>`).join("");
@@ -1084,10 +1118,10 @@ $("loopFill").onclick = () => loopRepeat(null);
 $("loopTimes").onclick = () => loopRepeat(Math.max(1, +$("loopN").value));
 $("patApply").onclick = () => applyPattern(false);
 $("patAll").onclick = () => applyPattern(true);
-$("copySug").onclick = () => { if (!S.sug.length) return; pushUndo(); S.rec = JSON.parse(JSON.stringify(S.sug)); saveLocal(); toast("El ritmo sugerido está ahora en tu pista: edítalo, haz bucles o graba encima"); };
+$("copySug").onclick = () => { if (!S.sug.length) return; pushUndo("copiar el ritmo sugerido"); S.rec = JSON.parse(JSON.stringify(S.sug)); saveLocal(); toast("El ritmo sugerido está ahora en tu pista: edítalo, haz bucles o graba encima"); };
 $("quant").onclick = quantize;
 $("undo").onclick = doUndo;
-$("clearRec").onclick = () => { if (!S.rec.length) return; pushUndo(); S.rec = []; saveLocal(); toast("Pista borrada (puedes deshacer)"); };
+$("clearRec").onclick = () => { if (!S.rec.length) return; pushUndo("borrar mi pista"); S.rec = []; saveLocal(); toast("Pista borrada (puedes deshacer)"); };
 
 // ---------------------------------------------------------------- bucle de dibujo
 let lastSeg = -2, lastBeat = -1, lastBar = -1;
