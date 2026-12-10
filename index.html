@@ -102,8 +102,12 @@ input[type=range]{accent-color:var(--blue);width:100px}
 .legend{display:flex;gap:10px;color:var(--mut);font-size:11.5px;flex-wrap:wrap;text-transform:none;letter-spacing:0}
 .legend i{font-style:normal;font-weight:700}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+/* «Posturas y compases» + «Pistas y exportación»: la segunda es una columna estrecha fija, pegada al
+   margen derecho de la línea de tiempo; la primera ocupa el resto y se desplaza por dentro */
+.grid2.mix{grid-template-columns:minmax(0,1fr) 300px}
 .grid2>.card{min-width:0}  /* el contenido nunca ensancha una columna: cada tarjeta se desplaza por dentro */
-@media (max-width:1200px){.grid2{grid-template-columns:minmax(0,1fr)}.panel{grid-template-columns:1fr}}
+@media (max-width:900px){.grid2,.grid2.mix{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:1200px){.grid2:not(.mix){grid-template-columns:minmax(0,1fr)}.panel{grid-template-columns:1fr}}
 .chordcards{display:flex;flex-wrap:wrap;gap:8px;max-height:392px;overflow-y:auto;overflow-x:hidden;padding:0 4px 6px 0;align-content:flex-start}
 .chordcards>*{flex:0 0 auto}
 .cc{flex:0 0 auto;width:100px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:5px;text-align:center;cursor:pointer}
@@ -232,7 +236,7 @@ kbd{background:#2c2e33;border:1px solid #4a4d55;border-bottom-width:2px;border-r
     <canvas id="timeline"></canvas>
  </div>
 
- <div class="grid2">
+ <div class="grid2 mix">
     <div class="card">
       <h3>Posturas y compases</h3>
       <div class="chordcards" id="chordCards"></div>
