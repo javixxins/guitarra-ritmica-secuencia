@@ -17,7 +17,7 @@ const S = {
   playing: false, pos: 0, songStart: 0, nextSched: 0, recording: false, recStart: 0,
   loop: false, sel: null, undo: [], folder: "", vol: { g: 1, o: 0.8, m: 0.9, p: 1 }, mute: { g: false, o: false, p: false }, solo: { g: false, o: false, p: false },
   punteo: null, punteoRaw: null, pHits: [], sugF: null, sugAll: [], del: { sug: new Set(), p: new Set() }, hover: null, part: localStorage.getItem("grs:part") || "ambas", pQuiet: true,
-  tlStart: 0, pps: 90, peaks: null, origBuffer: null, video: false, room: 0.12,
+  tlStart: 0, pps: 90, mouseT: null, peaks: null, origBuffer: null, video: false, room: 0.12,
 };
 let ctx, inst, chain, src = null, visQ = [];
 const guitar = new G.Guitar($("guitar"));
@@ -265,6 +265,20 @@ cv.addEventListener("pointerdown", ev => {
   last = { x: p.x, y: p.y, ts: ev.timeStamp };
 });
 
+// barra espaciadora: Play / Pausa siempre (menos al escribir texto); si había un botón con el foco,
+// se le quita para que el espacio no lo «pulse» también
+document.addEventListener("keydown", ev => {
+  if (ev.code !== "Space" || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  const a = document.activeElement;
+  if (a && (a.tagName === "TEXTAREA" || a.isContentEditable || (a.tagName === "INPUT" && !["range", "checkbox", "radio", "button", "file"].includes(a.type)))) return;
+  ev.preventDefault(); ev.stopImmediatePropagation();
+  if (a && a !== document.body && a.blur) a.blur();
+  if (ev.repeat || !S.data) return;
+  if (S.playing) pause();
+  else if (!S.origBuffer && S.pendingOpen) S.pendingOpen().then(() => play());
+  else play();
+}, true);
+document.addEventListener("keyup", ev => { if (ev.code === "Space") ev.preventDefault(); }, true);
 document.addEventListener("keydown", ev => {
   if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName) && document.activeElement.type !== "range") return;
   if (ev.metaKey || ev.ctrlKey) { if (ev.key === "z") { doUndo(); ev.preventDefault(); } return; }
@@ -712,7 +726,23 @@ function drawTimeline() {
   // selección y cursor
   if (S.sel) { c.fillStyle = S.loop ? "rgba(232,163,61,0.22)" : "rgba(232,163,61,0.13)"; c.fillRect(X(S.sel.a), 18, X(S.sel.b) - X(S.sel.a), h); c.fillStyle = "#e8a33d"; c.fillRect(X(S.sel.a), 18, 1.5, h); c.fillRect(X(S.sel.b), 18, 1.5, h); }
   if (S.recording) { c.fillStyle = "rgba(200,67,43,0.15)"; c.fillRect(X(S.recStart), LANES.rec[0], X(t) - X(S.recStart), LANES.rec[1] - LANES.rec[0]); }
-  c.fillStyle = "#ff5a3c"; c.fillRect(X(t) - 1, 0, 2, h);
+  // línea guía bajo el ratón, con su tiempo
+  if (S.mouseT != null && !(tlDrag && tlDrag.scrub)) {
+    const gx = X(S.mouseT);
+    c.save(); c.strokeStyle = "rgba(255,255,255,0.45)"; c.lineWidth = 1; c.setLineDash([4, 3]);
+    c.beginPath(); c.moveTo(gx + 0.5, 18); c.lineTo(gx + 0.5, h); c.stroke(); c.restore();
+    const lbl = fmt(S.mouseT), lw = c.measureText(lbl).width + 10, lx = Math.min(Math.max(0, gx - lw / 2), w - lw);
+    c.fillStyle = "rgba(240,240,240,0.92)"; c.fillRect(lx, 2, lw, 14);
+    c.fillStyle = "#15161a"; c.font = "10px system-ui"; c.fillText(lbl, lx + 5, 12.5);
+  }
+  // cursor de reproducción con asa arrastrable
+  const px = X(t);
+  c.fillStyle = "#ff5a3c"; c.fillRect(px - 1, 0, 2, h);
+  c.beginPath(); c.moveTo(px - 7, 0); c.lineTo(px + 7, 0); c.lineTo(px + 7, 9); c.lineTo(px, 16); c.lineTo(px - 7, 9); c.closePath(); c.fill();
+  if (tlDrag && tlDrag.scrub) {
+    const lbl = fmt(t), lw = c.measureText(lbl).width + 10, lx = Math.min(Math.max(0, px + 10), w - lw);
+    c.fillStyle = "#ff5a3c"; c.fillRect(lx, 2, lw, 14); c.fillStyle = "#fff"; c.font = "bold 10px system-ui"; c.fillText(lbl, lx + 5, 12.5);
+  }
 }
 let tlDrag = null;
 // ---------------------------------------------------------------- borrar marcas de la línea de tiempo
@@ -781,13 +811,24 @@ tl.addEventListener("contextmenu", e => {
   ctxMenu.style.left = Math.min(e.clientX, innerWidth - mw - 8) + "px";
   ctxMenu.style.top = Math.min(e.clientY, innerHeight - mh - 8) + "px";
 });
+// zona para arrastrar el cursor de reproducción: la regla de arriba o el propio cursor rojo
+const scrubZone = (x, y) => y < LANES.chords[0] + 2 || Math.abs(x - (now() - S.tlStart) * S.pps) <= 6;
 tl.addEventListener("pointermove", e => {
-  if (tlDrag || !S.data) return;
-  const r = tl.getBoundingClientRect();
-  S.hover = hitTest(e.clientX - r.left, e.clientY - r.top);
-  tl.title = S.hover ? "Clic derecho (o Supr) para eliminar esta marca" : "";
+  if (!S.data) return;
+  const r = tl.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  S.mouseT = clamp(S.tlStart + x / S.pps, 0, duration());
+  if (tlDrag) return;
+  S.hover = hitTest(x, y);
+  const chords = y >= LANES.chords[0] && y < LANES.chords[1];
+  tl.style.cursor = S.hover || chords ? "pointer" : "ew-resize";
+  tl.title = S.hover ? "Clic derecho (o Supr) para eliminar esta marca"
+    : scrubZone(x, y) ? "Arrastra para mover el cursor de reproducción" : "Clic: reproducir desde aquí · arrastrar: seleccionar";
 });
-tl.addEventListener("pointerleave", () => { S.hover = null; });
+tl.addEventListener("pointerleave", () => { S.hover = null; if (!tlDrag) S.mouseT = null; });
+function scrubTo(t) {
+  S.pos = clamp(t, 0, duration());
+  if (S.video) $("video").currentTime = S.pos;
+}
 document.addEventListener("keydown", e => {
   if ((e.key === "Delete" || e.key === "Backspace") && S.hover && !["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) {
     e.preventDefault(); deleteMarks(S.hover.lane, [S.hover.item]);
@@ -796,6 +837,13 @@ document.addEventListener("keydown", e => {
 tl.addEventListener("pointerdown", e => {
   if (!S.data || e.button !== 0) return;
   const r = tl.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, t = S.tlStart + x / S.pps;
+  if (scrubZone(x, y)) {                       // arrastrar el cursor: adelante y atrás
+    tlDrag = { scrub: true, was: S.playing };
+    if (S.playing) pause();
+    scrubTo(t);
+    tl.setPointerCapture(e.pointerId);
+    return;
+  }
   if (y >= LANES.chords[0] && y < LANES.chords[1]) { const i = segIndexAt(t); seek(Math.max(0, S.segs[i] ? S.segs[i].start : t)); if (i >= 0) openPop(i, e.clientX, e.clientY); return; }
   tlDrag = { x, t };
   tl.setPointerCapture(e.pointerId);
@@ -803,10 +851,18 @@ tl.addEventListener("pointerdown", e => {
 tl.addEventListener("pointermove", e => {
   if (!tlDrag) return;
   const r = tl.getBoundingClientRect(), x = e.clientX - r.left, t = S.tlStart + x / S.pps;
+  if (tlDrag.scrub) {
+    // al llegar al borde, la vista se desplaza sola
+    if (x > r.width - 24) S.tlStart += 6 / S.pps * (1 + (x - r.width + 24) / 4);
+    else if (x < 24) S.tlStart = Math.max(0, S.tlStart - 6 / S.pps * (1 + (24 - x) / 4));
+    scrubTo(S.tlStart + clamp(x, 0, r.width) / S.pps);
+    return;
+  }
   if (Math.abs(x - tlDrag.x) > 4) S.sel = { a: Math.min(tlDrag.t, t), b: Math.max(tlDrag.t, t) };
 });
 tl.addEventListener("pointerup", e => {
   if (!tlDrag) return;
+  if (tlDrag.scrub) { const was = tlDrag.was; tlDrag = null; if (was) play(); return; }
   const r = tl.getBoundingClientRect(), x = e.clientX - r.left;
   if (Math.abs(x - tlDrag.x) <= 4) seek(tlDrag.t);
   else updateSelInfo();

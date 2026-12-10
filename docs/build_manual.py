@@ -507,6 +507,15 @@ def build():
           P("Tiene seis pistas: la <b>regla</b> de compases, los <b>acordes</b> (de colores), el <b>ritmo "
             "sugerido (clon)</b>, <b>mi grabación</b>, el <b>punteo (clon)</b> y la onda del <b>original</b>. Los símbolos del ritmo son: "
             f"{S('↓')} abajo, {S('↑')} arriba, R rasgueado, ✕ apagado, p pulgar, • punteo, G golpe."),
+          P("Moverse por la canción", "h2"),
+          *bullets(["Al pasar el ratón aparece una <b>línea guía</b> discontinua con el tiempo exacto de ese punto.",
+                    "<b>Arrastra el cursor rojo</b> (o arrastra por la <b>regla</b> de los compases, arriba) "
+                    "hacia adelante o hacia atrás para elegir desde dónde suena; el puntero del ratón se vuelve "
+                    "una flecha horizontal ↔. Si estaba sonando, se para mientras arrastras y sigue sonando al soltar "
+                    "desde el punto nuevo. Al llegar al borde, la vista avanza o retrocede sola.",
+                    f"<b>Barra espaciadora</b>: Play / Pausa, tengas el foco donde lo tengas (botones, deslizadores, "
+                    "desplegables), salvo mientras escribes un patrón."]),
+          P("Ratón", "h2"),
           *bullets(["<b>Clic</b> para ir a ese momento. Clic en un acorde para editarlo.",
                     "<b>Arrastra</b> en «Ritmo sugerido» o «Mi grabación» para <b>seleccionar</b> una zona (para "
                     "bucles y patrones).",
@@ -656,7 +665,7 @@ def build():
     # ------------------------------------------------------------------ 17
     s += [PageBreak(), P("17. Atajos de teclado", "h1"),
           table([["Tecla", "Acción"],
-                 [K("Espacio"), "Reproducir / pausa"],
+                 [K("Espacio"), "Reproducir / pausa (funciona siempre, salvo al escribir texto)"],
                  [K("↓"), "Rasgueo hacia abajo"],
                  [K("↑"), "Rasgueo hacia arriba"],
                  [K("Q"), "Rasgueado"],
@@ -666,7 +675,8 @@ def build():
                  [K("R"), "Grabar / parar la grabación"],
                  [K("Inicio"), "Volver al principio de la canción"],
                  [f"{K('⌘')} / {K('Ctrl')} + {K('Z')}", "Deshacer"],
-                 [f"{K('Supr')} / clic derecho", "Eliminar la marca de la línea de tiempo que está bajo el ratón"]],
+                 [f"{K('Supr')} / clic derecho", "Eliminar la marca de la línea de tiempo que está bajo el ratón"],
+                 ["Arrastrar el cursor rojo", "Mover el punto de reproducción adelante o atrás"]],
                 [50 * mm, CW - 50 * mm]),
           P("18. Problemas frecuentes", "h1"),
           table([["Problema", "Solución"],
